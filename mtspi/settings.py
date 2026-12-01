@@ -10,13 +10,16 @@ from . import i18n
 IDLE_CHOICES = [30, 60, 120, 0]          # seconds; 0 = never
 QUALITY_CHOICES = [80, 55]               # JPEG: high, low (10 Nov 2026, standard variant at 2.4 GHz, moving map: q80 22 fps, q55 24; CarPlay ~18)
 FPS_CHOICES = [15, 19, 30]               # pictures a second asked of CarPlay; 30 is the most the Carlinkit gives
-FPS_DEFAULT = 19
+FPS_DEFAULT = 15
 # The phone delivers fewer pictures than it is asked for, and every one it sends is decoded whether the dashboard
 # takes it or not. Bench, 24-25 Nov 2026, a satellite map following a route with music: asked for 15 it gave 11 a
-# second (jerky to the eye), for 19 it gave 16, for 30 it gave 20; the bridge's work was 69%, 80% and 160% of one
-# processor, the Pi at 56, 58.5 and over 60 C, where it starts slowing itself down (from 20 asked upwards). The bike
-# has never taken more than 15. So 19 by default since 25 Nov 2026 (it was 15 from 23 Nov, 30 before); 15 is kept for
-# a hot day, 30 to compare.
+# second, for 19 it gave 16, for 30 it gave 20; the bridge's work was 69%, 80% and 160% of one processor, the Pi at
+# 56, 58.5 and over 60 C, where it starts slowing itself down (from 20 asked upwards).
+# 15 by default since 29 Nov 2026 (it was 19 from 25 Nov, 15 from 23 Nov, 30 before): that day on the bike the music
+# skipped whenever the dashboard was sent more than 12 pictures a second, so 12 is now the most it is sent
+# (bridge.py, --dash-fps) and asking the phone for more than it takes to fill those is work and heat for nothing.
+# Bench that evening, 12 sent: asked for 15 and for 19 the pictures arrived equally evenly (1.4% and 1.1% late by
+# half a period); asked for 12, the same number as sent, twice as many were late. 19 and 30 stay to compare.
 # There was a "maximum" (q90, 20 fps) until 22 Nov 2026: twice the data to the dashboard and about 5 °C more, for a
 # picture that looks the same on the bike. Removed; a card that had it saved goes back to high.
 
@@ -42,8 +45,10 @@ class Settings:
             pass
         if s.jpeg_quality not in QUALITY_CHOICES:
             s.jpeg_quality = QUALITY_CHOICES[0]
-        if s.carplay_fps not in FPS_CHOICES:
-            s.carplay_fps = FPS_DEFAULT
+        # The settings page no longer has a row for the pictures a second (1 Dec 2026): the dashboard is sent 12 at
+        # most whatever CarPlay is asked for, so 19 and 30 only made the Pi work harder. A choice saved by an
+        # earlier version is not taken up; CARPLAY_FPS in /etc/default/mtspi still fixes another number.
+        s.carplay_fps = FPS_DEFAULT
         i18n.set_lang(s.lang)
         return s
 
@@ -65,9 +70,3 @@ def idle_label(v: int) -> str:
 
 def quality_label(v: int) -> str:
     return {80: i18n.t("s_q_high"), 55: i18n.t("s_q_low")}.get(v, str(v))
-
-
-def fps_label(v: int) -> str:
-    if v == max(FPS_CHOICES):
-        return i18n.t("s_fps_max", v=v)
-    return i18n.t("s_fps_n" if v == min(FPS_CHOICES) else "s_fps_plain", v=v)

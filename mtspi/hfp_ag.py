@@ -262,6 +262,46 @@ class AudioQueue:
             self.size = 0
 
 
+class SinkWatch:
+    """Is the output the music is being written to still the bike's? pw-cat goes on "playing" when the music link to
+    the bike has gone (it was still running with its target missing, 22 Nov 2026), so somebody has to look.
+    The look (pw-dump) is done here, in a thread of its own, every `every_s` seconds: until 29 Nov 2026 the music
+    thread did it itself between two blocks of music, and whatever time the look took was time in which no music was
+    written. The music thread only reads `gone`."""
+
+    def __init__(self, look, every_s=5.0):
+        self.look, self.every = look, every_s
+        self.sink = None                 # the output being watched; None = no music stream open, nothing to look at
+        self.gone = False
+        self.thread = None
+
+    def watch(self, sink):
+        """The music stream was opened on this output (None: it was closed)."""
+        self.sink, self.gone = sink, False
+        if sink is not None and self.thread is None:
+            self.thread = threading.Thread(target=self.run, name="music-sink", daemon=True)
+            self.thread.start()
+
+    def step(self):
+        sink = self.sink
+        if sink is None:
+            return
+        try:
+            now = self.look()
+        except SinkUnknown:
+            return                       # not known: the music goes on, the next look is in a few seconds
+        if self.sink is sink and now != sink:      # still the same stream as before the look, and its output is not there
+            self.gone = True
+
+    def run(self):
+        while True:
+            time.sleep(self.every)
+            try:
+                self.step()
+            except Exception:            # this thread must outlive anything the look may raise
+                pass
+
+
 class BridgeState:
     """Call state and audio from the bridge (Carlinkit/CarPlay) instead of from the iPhone via oFono: HFP_SOURCE=bridge.
 
@@ -284,6 +324,7 @@ class BridgeState:
         self.music_proc = None
         self.music_sink = None
         self.music_lost = MusicLinkWatch()
+        self.sink_watch = SinkWatch(self._bike_sink, self.SINK_CHECK_S)
         self.music_q = AudioQueue(self.MUSIC_QUEUE)
         self.loop = None
         self.vr = False                # voice assistant active: voice channel open without a call
@@ -343,10 +384,11 @@ class BridgeState:
         return bike_sink(macs or getattr(self, "bike_macs", []))
 
     MUSIC_IDLE_S = 2.0      # no music for this long (pause): pw-cat is closed
-    SINK_CHECK_S = 5.0      # while music plays: how often to look whether the bike's sink still exists
+    SINK_CHECK_S = 5.0      # while music plays: how often SinkWatch looks whether the bike's sink still exists
 
     def _close_music(self):
         p, self.music_proc = self.music_proc, None
+        self.sink_watch.watch(None)
         try:
             p.stdin.close()
             p.wait(timeout=2)
@@ -356,7 +398,7 @@ class BridgeState:
     def music_writer(self):
         """The "music" thread: queue → pw-cat stdin. If A2DP to the bike slows down (2.4 GHz) it blocks here, not in the
         link loop: JSON messages (ring, callsetup…) arrive immediately instead of waiting for the music (29 Oct 2026: ring +2.2 s)."""
-        dropped, last_log, no_sink, last_pcm, sink_seen, unknown_log = 0, 0.0, 0.0, 0.0, 0.0, 0.0
+        dropped, last_log, no_sink, last_pcm, unknown_log = 0, 0.0, 0.0, 0.0, 0.0
         while True:
             pcm = self.music_q.get(1.0)
             if self.music_q.dropped != dropped and time.monotonic() - last_log > 5:
@@ -378,16 +420,11 @@ class BridgeState:
                     self.ag.log("hfp_bridge_music_idle")
                 continue
             last_pcm = time.monotonic()
-            # pw-cat goes on "playing" even when the music link to the bike has gone (it was still running with its
-            # target missing, 22 Nov 2026): every few seconds, look whether the bike's sink is still there
-            if self.music_proc is not None and last_pcm - sink_seen > self.SINK_CHECK_S:
-                sink_seen = last_pcm
-                try:
-                    if self._bike_sink() != self.music_sink:
-                        self._close_music()
-                        self.ag.log("hfp_bridge_music_sink_gone", sink=self.music_sink)
-                except SinkUnknown:
-                    pass                            # not known: the music goes on, the next look is in a few seconds
+            # pw-cat goes on "playing" even when the music link to the bike has gone: SinkWatch looks every few
+            # seconds from its own thread, here only its answer is read (nothing in this thread waits for pw-dump)
+            if self.music_proc is not None and self.sink_watch.gone:
+                self._close_music()
+                self.ag.log("hfp_bridge_music_sink_gone", sink=self.music_sink)
             if self.music_proc is None or self.music_proc.poll() is not None:
                 if time.monotonic() - no_sink < 1:
                     continue                        # pw-dump at most once per second
@@ -417,13 +454,14 @@ class BridgeState:
                 self.music_proc = subprocess.Popen(["pw-cat", "--playback", "--raw", "--target", self.music_sink, "--rate", "44100",
                                                     "--channels", "2", "--format", "s16", "-"],
                                                    stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                sink_seen = time.monotonic()
+                self.sink_watch.watch(self.music_sink)
                 self.ag.log("hfp_bridge_music", sink=self.music_sink)
             try:
                 self.music_proc.stdin.write(pcm)
                 self.music_proc.stdin.flush()
             except (BrokenPipeError, OSError):
                 self.music_proc = None
+                self.sink_watch.watch(None)
 
     def on_json(self, m):
         if m.get("type") != "hfp":

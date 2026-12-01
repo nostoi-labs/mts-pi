@@ -230,15 +230,17 @@ else
     else
         warn "boot file left as it is (config.txt or the cut-down firmware not found, or gpu_mem already set)"
     fi
-    # Bluetooth on the Pi's small serial port. On the usual one the radio chip stops with "hardware error 0x00" while a
-    # voice link is open: 5 times in about 340 calls and Siri openings on the bench on 22 Nov 2026, none in 785 on the
-    # small port. 921600 because the port's own default (230400) cannot carry the music; the flow control it needs at
-    # that speed is switched on by mtspi-uart-flow. The empty dtoverlay= line makes the dtparam apply to the board.
-    # The speed of that port is made from the "core" clock: core_freq_min=400 keeps it where it is. Measured on
-    # 23 Nov 2026 it already stays at 400 MHz when the processor slows down to 600; the line is there for the cases
-    # that were not tried (low supply voltage, a very hot day).
-    if [ -f "$CFG" ] && ! grep -q '^dtoverlay=miniuart-bt' "$CFG"; then
-        printf '%s\n' '' '# MTS Pi: Bluetooth on the mini UART (the radio chip stops during calls on the other port).' \
+    # Which serial port the Pi's Bluetooth uses: the usual one (PL011), as Raspberry Pi OS ships it.
+    # On it the radio chip sometimes stops with "hardware error 0x00" while a voice link is open: 5 times in about
+    # 340 calls and Siri openings on the bench on 22 Nov 2026, none in 4,165 on the small port (the "mini UART"), so
+    # from 22 to 29 Nov the image moved Bluetooth there. On the bike it did not hold: in the ten minutes after
+    # key-on the music reached the dashboard at a third of its rate (28 and 29 Nov 2026), and on the usual port it
+    # did not. The usual port it is, and when the chip stops the Pi puts things back by itself (mtspi/recovery.py).
+    # BT_MINIUART=1 still sets the small port up, to compare: 921600 because that port's own default (230400) cannot
+    # carry the music; the flow control it needs at that speed is switched on by mtspi-uart-flow; the empty
+    # dtoverlay= line makes the dtparam apply to the board; core_freq_min=400 keeps the clock its speed is made from.
+    if [ "${BT_MINIUART:-0}" = 1 ] && [ -f "$CFG" ] && ! grep -q '^dtoverlay=miniuart-bt' "$CFG"; then
+        printf '%s\n' '' '# MTS Pi: Bluetooth on the mini UART (BT_MINIUART=1; not the default since 29 Nov 2026).' \
             'dtoverlay=miniuart-bt' 'dtoverlay=' 'dtparam=krnbt_baudrate=921600' 'core_freq_min=400' >> "$CFG"
     fi
 

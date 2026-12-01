@@ -1,0 +1,16 @@
+[Unit]
+Description=MTS Pi: writes down why each Bluetooth link ends (listens to the radio, sends nothing)
+After=bluetooth.service mtspi-adapters.service mtspi-logs.service
+Wants=bluetooth.service
+
+[Service]
+User=@USER@
+AmbientCapabilities=CAP_NET_RAW
+EnvironmentFile=-/etc/default/mtspi
+EnvironmentFile=-/run/mtspi-logs.env
+ExecStart=/usr/bin/python3 @REPO@/mtspi/btlinks.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

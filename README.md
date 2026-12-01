@@ -50,7 +50,12 @@ What you get on the bike:
 > On 22 and 23 Nov 2026 the bench found what made the radio chip give way: an open voice link (a call, or Siri) on
 > the serial port the chip normally uses. With Bluetooth moved to the Pi's other serial port the fault did not come
 > back in 4,165 openings of the voice link, over one night and a morning (14 hours) with a real map on the screen,
-> music and the phonebook downloading. Not yet tried on the bike.
+> music and the phonebook downloading. Then the bike said otherwise: on 28 and 29 Nov 2026, with Bluetooth on that
+> other port, the music skipped badly for the first ten minutes after every key-on, and on the usual port it did
+> not. So the image keeps the usual port and the Pi recovers by itself the few times the chip stops (see
+> [Known limits](#known-limits)).
+> The same two rides found why the music skipped the rest of the time, and it was not the port: the dashboard was
+> being sent too many pictures a second. It now gets 12 at most.
 > `install.sh` on a blank system has not been run on a real Pi yet. This page is updated as things are tried.
 
 > **Unofficial project, at your own risk.** MTS Pi is a hobby project, not a product. It is not affiliated with,
@@ -245,6 +250,11 @@ the bike, standing still, with the Pi powered.
    the bike's Phone menu and the caller's name use them. The two switches appear a few seconds after pairing;
    the phonebook reaches the Pi within a few minutes.
 
+   One more setting to check on the iPhone: Settings › Accessibility › Touch › **Call Audio Routing** must be on
+   **Automatic**, as it comes. On *Bluetooth Headset* the iPhone sends every call to the Pi's own Bluetooth link
+   instead of CarPlay, and the call never reaches the helmet (found with a second rider's phone on 29 Nov 2026,
+   and repeated on the bench: on *Automatic* the same phone's calls were fine in both directions).
+
    <img src="docs/photos/iphone-bluetooth-mts-pi.png" width="300" alt="The MTS Pi page in the iPhone's Bluetooth settings, with both switches on">
 
    *The page behind the (i) next to MTS Pi on the iPhone, with both switches on.*
@@ -282,7 +292,9 @@ disconnecting the iPhone in the bike's Bluetooth menu brings it back.
 ![Settings](docs/settings-screen.png)
 
 The settings page, on the dashboard: language (English or Italian), CarPlay at start-up, turning CarPlay off when
-you leave Ducati Connect, picture quality (high, or low for slightly more frames), and CarPlay smoothness: 19 pictures a second as it comes, 15 to keep the Pi cooler, or the maximum, 30. The phone delivers fewer than it is asked for, about 16 when asked for 19, and the bike has never taken more than 15 (CarPlay restarts when you change it and leave the page; the music stops for about ten seconds). To leave the page, use its last row or hold the joystick up: in the Pi's own pages that is Back, as
+you leave Ducati Connect, and picture quality (high, or low for slightly more frames). How many pictures a second
+CarPlay is asked for is not a setting: 15, of which the dashboard is sent 12 at most, because with more than that the
+music skips (see [Measured](#measured)). To leave the page, use its last row or hold the joystick up: in the Pi's own pages that is Back, as
 it is in CarPlay.
 
 ## What works
@@ -330,6 +342,10 @@ for the screen link, Wi-Fi on 2.4 GHz as on the bike.
 | CarPlay asked for 15, 19 and 30 pictures a second: a satellite map following a route, with navigation and music; room at 21 °C | pictures that really arrive: 11, 16 and 20 a second; the program's work 69%, 80% and 160% of one processor; the Pi at 56, 58.5 and 60 °C, where it starts slowing itself down | bench, 24 Nov 2026 |
 | Two and a half hours of CarPlay at 19 pictures a second, the same map and music, inside four hours of the same program running | 15 pictures a second sent, 81% of one processor, 59.5 °C on average (60.1 at most); the program's memory 128 MB at the start and 124 at the end | bench, 25 Nov 2026 |
 | The program restarts while CarPlay is connected | CarPlay back on the dashboard by itself in 20–23 s (the session is closed and opened again), 5 times out of 5 | bench, 25 Nov 2026 |
+| Music to the helmet while the dashboard is sent 15, 14, 12 and 8 pictures a second at most (motorway, satellite map with navigation) | by ear: skips, some skips, none, none (but at 8 the map is no longer pleasant); counted on the radio at 12: 0–1 pauses over 0.15 s a minute and the music at its full 360 kbit/s. Since then 12 is the most the dashboard is sent | bike, 29 Nov 2026 |
+| The same count in town with the heaviest pictures of the day (85–92 KB each) | the bike took 6–11 a second by itself, about 156 ms for each instead of 66–70 on the motorway; no skips heard | bike, 29 Nov 2026 |
+| CarPlay asked for 19, 15 and 12 pictures a second with 12 sent to an emulated dashboard, three minutes each | pictures late by more than half a period: 1.1%, 1.4% and 2.1%; so 15 are asked for, a little more than are sent | bench, 29 Nov 2026 |
+| The whole Bluetooth link to the bike lost while riding | the Pi noticed the music had nowhere to go after 3 s, the bike was back after 6 s and the music after 7 s; CarPlay stayed on the screen | bike, 29 Nov 2026 |
 | Power from the USB socket in the tank compartment (1 A at most) | no under-voltage through engine start and a ride; current on the bike not measured | bike, 16 Nov 2026 |
 | Temperature in the tank compartment (the one without the fan), 15 °C outside | 27–41 °C | bike, 16 Nov 2026 |
 | CarPlay with a moving map and music | 20–22 frames per second at high quality | bench, 10 Nov 2026 |
@@ -413,22 +429,42 @@ Notes for anyone building something similar. Each of these cost an evening or mo
   is open (a call, or Siri), at random, one to five seconds after it opens: 5 times in about 340 openings, one of
   them in a real call with the Pi at 58 °C and its processor idle. On a Pi 3 the Bluetooth half of the chip talks
   to the processor over a serial port, and there are two of them. With Bluetooth on the other one (the "mini
-  UART", `dtoverlay=miniuart-bt`) the fault did not come back: 4,165 openings without one, on the bench, with
-  real calls, a moving map on the screen and music. That port needs three things. Its default speed (230400)
-  cannot carry the music: we use 921600. It cannot go faster: the driver sets the speed slightly low, and at
-  2,000,000 Bluetooth did not start at all. And at that speed it loses bytes unless its hardware flow control is
-  switched on, which the Linux driver does not do: a small service of ours sets the port's control register
-  (`system/uart-flow.py`). One limit is left: with a voice link open, a burst of data from the phone (the
-  phonebook, the message list, heavy tethering) garbles the line, and the music or the phone's link can drop. So
-  the phonebook and the messages now wait until no voice link is open, a download in progress is dropped when one
-  opens, and a music link that dies is put back by the Pi itself.
+  UART", `dtoverlay=miniuart-bt`) the fault did not come back on the bench: 4,165 openings without one, with
+  real calls, a moving map on the screen and music. On the bike that port did not hold. On 29 Nov 2026, with the
+  music counted on the radio minute by minute, in the ten minutes after key-on it reached the dashboard at a
+  third of its rate (83–120 kbit/s instead of 360, 60 to 110 pauses a minute); restarting the Pi with the bike
+  already on did not bring that back, so it belongs to the minutes after key-on, and what the bike does in them
+  we do not know. With Bluetooth put back on the usual port, from remote in the middle of the same ride, the
+  music after a key-on dipped for two or three minutes (190–260 kbit/s) and was otherwise full, and in four
+  hours and about thirty openings of the voice link the chip did not stop once. Thirty openings do not show the
+  fault is gone: at the bench's rate it would have shown in one such day out of three. So the image uses the
+  usual port, and when the chip does stop during a call or Siri the Pi puts things back by itself: the Bluetooth
+  links return in a few seconds, or, if they do not, the Pi restarts (about a minute and a half without the
+  screen). `BT_MINIUART=1` at install time still sets the other port up, to compare.
+- **The dashboard can be sent too many pictures.** It asks for the next one as soon as it has drawn the last and
+  takes about 15 a second at most; answered every time it works at its limit, and the music it receives over
+  Bluetooth on the same radio skips. Found on 29 Nov 2026 by changing one thing at a time on the same motorway,
+  the rider listening: 12 a second is clean, 14 is not. What counts is how many pictures, not how heavy they are.
+  The Pi now sends 12 at most (`DASH_FPS` in `/etc/default/mtspi` changes it).
+- **The iPhone's Call Audio Routing must be on Automatic** (Settings › Accessibility › Touch). On *Bluetooth
+  Headset* the iPhone asks the Pi's own Bluetooth link for the voice of every call instead of using CarPlay. The
+  Pi refuses, the call keeps flipping between the two and nothing reaches the helmet; with Bluetooth on the
+  small port the refused link stayed half open in the chip and the Pi restarted itself to clear it. Found on a
+  second rider's bike and repeated on the bench with another iPhone (29 Nov 2026): on *Automatic* the same phone's
+  calls were fine in both directions.
+- **A helmet switched off and on while riding may get the voice back but not the music.** Seen once (29 Nov
+  2026): the intercom reconnected to the bike, calls and Siri worked, the music arrived at the bike as before and
+  the bike did not pass it on. Neither reconnecting the Pi nor restarting it helped; key off and on did.
 - **A test that changes two things at once proves neither.** The night that blamed the heat warmed the Pi by
   keeping its processor busy, and the hot tests also had a Bluetooth scan running that the cool ones did not.
   Three things changed together; the fault followed none of them. It took a day of tests that changed one thing at
   a time, with loads no heavier than a real ride, to see that it followed the voice link. One of the night's
   faults is still unexplained: voice packets arrived for a link nobody had opened and the voice channel stopped
   opening, with no error from the chip. Reconnecting the headset did not cure it, switching Bluetooth off and on
-  did not either; restarting the Pi did, and the Pi now does that by itself.
+  did not either; restarting the Pi did, and the Pi now does that by itself. One way it happens was found on
+  29 Nov 2026: an iPhone that asks the Pi for the voice of a call (see Call Audio Routing above) is refused, and
+  on the small port the refused link stayed alive inside the chip. Whether that night was the same thing we
+  cannot tell any more.
 - **A bench that says "with music" must check that music is playing.** After some restarts the iPhone does not
   resume its music by itself, and five hours of our night ran in silence before we noticed. The results above
   say which tests had music and which did not: the hot ones did not. The night of 22 to 23 Nov checked it at

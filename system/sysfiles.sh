@@ -52,6 +52,7 @@ sc disable mtspi-p2p 2>/dev/null || true     # started and stopped by mtspi-wifi
 sc enable ofono mtspi-setup mtspi-firstboot mtspi-adapters mtspi-hfp mtspi-wifi-mode mtspi-btcentral mtspi-bridge
 sc enable mtspi-tpms 2>/dev/null || true         # experimental, runs only with TPMS=1 in the settings
 sc enable mtspi-uart-flow 2>/dev/null || true    # does nothing unless Bluetooth is on the mini UART
+sc enable mtspi-btlinks 2>/dev/null || true      # writes down why each Bluetooth link ends; listens only
 # the card image only (install.sh --image leaves this mark): the protection against power cuts, and the updates
 if [ -e "$ROOT/etc/mtspi-image" ]; then
     sc enable mtspi-data-check mtspi-logs mtspi-btstore-load mtspi-btstore mtspi-clock-load mtspi-clock-save.path \

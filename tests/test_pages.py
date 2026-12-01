@@ -16,12 +16,12 @@ from mtspi import dashboard, i18n, settings  # noqa: E402
 from mtspi import tpms  # noqa: E402
 
 
-def pages(tyres=False, state=None, fps=None):
+def pages(tyres=False, state=None):
     saved = []
     b = types.SimpleNamespace(
         settings=settings.Settings(), cind={"battchg": 4, "signal": 3}, iphone=object(), dongle=object(), bike=object(),
         session=None, carplay_since=None, carplay_state=lambda: "on", audio_source=lambda: "CarPlay",
-        save_settings=lambda: saved.append(1), apply_settings=lambda: None, fps_fixed=lambda: fps, carplay_key=lambda k: None,
+        save_settings=lambda: saved.append(1), apply_settings=lambda: None, carplay_key=lambda k: None,
         request_carplay=lambda: None, request_carplay_off=lambda: None, spawn=lambda c: None,
         tyres_enabled=lambda: tyres, tyres=lambda: state or {"listening": True, "wheels": []})
     b.launcher = dashboard.Dashboard(b)
@@ -162,34 +162,20 @@ def test_picture_quality_has_no_maximum():
     assert [settings.quality_label(v) for v in settings.QUALITY_CHOICES] == ["high", "low (more fps)"]
 
 
-def test_pictures_a_second_is_19_and_can_be_set_lower_or_to_the_maximum():
-    """25 Nov 2026: CarPlay is asked for 19 pictures a second (the phone then gives about 16; asked for 15 it gave 11,
-    jerky to the eye); the settings page has a row to go to 30, to 15 and back. A choice saved before stays as it is.
-    A number fixed in /etc/default/mtspi takes the row away."""
-    assert settings.FPS_CHOICES == [15, 19, 30] and settings.Settings().carplay_fps == 19
+def test_pictures_a_second_is_15_and_the_settings_page_has_no_row_for_them():
+    """29 Nov 2026: CarPlay is asked for 15 pictures a second, enough to fill the 12 the dashboard is sent at most.
+    1 Dec 2026: the row that let the rider ask for 19 or 30 is gone (they only made the Pi work harder), and a
+    choice saved by an earlier version is not taken up. CARPLAY_FPS in /etc/default/mtspi still fixes a number."""
+    assert settings.Settings().carplay_fps == 15
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "settings.json")
-        json.dump({"lang": "en"}, open(path, "w"))                    # a card written before the row existed
-        assert settings.Settings.load(path).carplay_fps == 19
-        for kept in (15, 30):
-            json.dump({"carplay_fps": kept, "lang": "en"}, open(path, "w"))
-            assert settings.Settings.load(path).carplay_fps == kept
-        json.dump({"carplay_fps": 7, "lang": "en"}, open(path, "w"))
-        assert settings.Settings.load(path).carplay_fps == 19
+        for saved_before in ({"lang": "en"}, {"carplay_fps": 19, "lang": "en"}, {"carplay_fps": 30, "lang": "en"},
+                             {"carplay_fps": 7, "lang": "en"}):
+            json.dump(saved_before, open(path, "w"))
+            assert settings.Settings.load(path).carplay_fps == 15
     b, d, saved = pages()
     b.launcher.page = "settings"
-    names = [r[0] for r in b.launcher.settings_rows()]
-    assert names[-2:] == ["fps", "back"]
-    b.launcher.set_row = names.index("fps")
-    seen = []
-    for key in ("OK", "RIGHT", "LEFT"):
-        d.on_key(key, "CLICK")
-        seen.append(b.settings.carplay_fps)
-    assert seen == [30, 15, 30]                           # from 19: on to 30, round to 15, back to 30
-    i18n.set_lang("en")
-    assert [settings.fps_label(v) for v in settings.FPS_CHOICES] == ["15 fps (cooler)", "19 fps", "maximum (30 fps)"]
-    b, d, saved = pages(fps=30)
-    assert "fps" not in [r[0] for r in b.launcher.settings_rows()]
+    assert [r[0] for r in b.launcher.settings_rows()] == ["lang", "autostart", "idle", "quality", "back"]
 
 
 class FakeDongle:

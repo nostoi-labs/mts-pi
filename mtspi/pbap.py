@@ -319,8 +319,13 @@ class ObexPbapServer:
                 await writer.drain()
                 if op == OP_DISCONNECT:
                     self.connected = False
-        except (asyncio.IncompleteReadError, ConnectionError):
-            pass
+        except asyncio.IncompleteReadError:
+            pass                                    # the bike closed the connection: the normal end
+        except OSError as e:
+            # the link itself went away under the connection (29 Nov 2026 on the bike: "Connection timed out" when
+            # the whole Bluetooth link dropped; it used to end the task with an error nobody collected)
+            self.connected = False
+            self.log("pbap_link_lost", peer=self.peer, error=f"{type(e).__name__}: {e}"[:100])
         finally:
             writer.close()
 

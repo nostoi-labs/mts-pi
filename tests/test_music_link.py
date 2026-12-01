@@ -105,5 +105,93 @@ class Outputs(unittest.TestCase):
         self.assertIs(ag.links["/dev_1"], new)
 
 
+@unittest.skipIf(hfp_ag is None, "mtspi.hfp_ag cannot be imported here")
+class SinkLook(unittest.TestCase):
+    """The look at the bike's music output is not done by the music thread (29 Nov 2026)."""
+
+    def watch(self, look):
+        w = hfp_ag.SinkWatch(look, every_s=3600)        # its own thread sleeps: the test calls step() itself
+        return w
+
+    def test_nothing_is_looked_at_while_no_music_stream_is_open(self):
+        asked = []
+        w = self.watch(lambda: asked.append(1))
+        w.step()
+        self.assertEqual(asked, [])
+        self.assertFalse(w.gone)
+
+    def test_the_output_still_there_is_not_gone_and_one_that_changed_is(self):
+        now = ["bluez_output.A.1"]
+        w = self.watch(lambda: now[0])
+        w.watch("bluez_output.A.1")
+        w.step()
+        self.assertFalse(w.gone)
+        now[0] = None                                   # the music link to the bike died
+        w.step()
+        self.assertTrue(w.gone)
+        w.watch("bluez_output.A.1")                     # the music thread opened a new stream: the old answer is void
+        self.assertFalse(w.gone)
+
+    def test_a_list_that_cannot_be_read_says_nothing(self):
+        def look():
+            raise hfp_ag.SinkUnknown("pw-dump stuck")
+        w = self.watch(look)
+        w.watch("bluez_output.A.1")
+        w.step()
+        self.assertFalse(w.gone)
+
+    def test_an_answer_about_a_stream_closed_meanwhile_is_dropped(self):
+        w = self.watch(lambda: w.watch("bluez_output.B.1") or None)     # the stream changes while the look is running
+        w.watch("bluez_output.A.1")
+        w.step()
+        self.assertFalse(w.gone)
+
+    def test_the_music_thread_writes_on_while_a_look_takes_seconds(self):
+        import threading
+        import time
+        written, looks, logs = [], [], []
+
+        class Pipe:
+            def write(self, data):
+                written.append((time.monotonic(), threading.current_thread().name))
+            def flush(self): pass
+            def close(self): pass
+
+        class Proc:
+            stdin = Pipe()
+            def poll(self): return None
+            def wait(self, timeout=None): return 0
+            def kill(self): pass
+
+        def slow_look(self):
+            looks.append(threading.current_thread().name)
+            if len(looks) > 1:
+                time.sleep(1.0)                   # every look after the first (the one that opens the stream) is slow
+            return "bluez_output.A.1"
+
+        real_popen, real_look = hfp_ag.subprocess.Popen, hfp_ag.BridgeState._bike_sink
+        hfp_ag.subprocess.Popen = lambda *a, **k: Proc()
+        hfp_ag.BridgeState._bike_sink = slow_look
+        hfp_ag.BridgeState.SINK_CHECK_S, real_every = 0.05, hfp_ag.BridgeState.SINK_CHECK_S
+        try:
+            ag = types.SimpleNamespace(links={}, log=lambda ev, **kw: logs.append(ev))
+            state = hfp_ag.BridgeState(ag)
+            threading.Thread(target=state.music_writer, name="music-test", daemon=True).start()
+            t0 = time.monotonic()
+            for _ in range(40):                   # 0.8 s of music, one block every 20 ms
+                state.music_q.put(b"\0" * 3528)
+                time.sleep(0.02)
+            time.sleep(0.1)
+        finally:
+            hfp_ag.subprocess.Popen, hfp_ag.BridgeState._bike_sink = real_popen, real_look
+            hfp_ag.BridgeState.SINK_CHECK_S = real_every
+        self.assertEqual(len(written), 40)
+        gaps = [b[0] - a[0] for a, b in zip(written, written[1:])]
+        self.assertLess(max(gaps), 0.3, "the music thread waited for a look")
+        self.assertEqual(looks.count("music-test"), 1)             # only the look that finds the output to open
+        self.assertIn("music-sink", looks)                          # the others come from the watch's own thread
+        self.assertNotIn("hfp_bridge_music_sink_gone", logs)
+
+
 if __name__ == "__main__":
     unittest.main()

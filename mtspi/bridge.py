@@ -60,6 +60,13 @@ UNREADABLE_FRAMES = 25
 VIDEO_PAUSE_S = 0.25              # a longer wait between two pictures is counted as a pause (bridge_stats)
 
 
+
+def video_ceiling(always, call=0, music=0):
+    """(pictures a second sent to the dashboard at most, why): the lowest of the limits that apply now.
+    0 or None = that limit is not set; (0, None) = no limit at all."""
+    caps = [(float(v), why) for v, why in ((always, "always"), (call, "call"), (music, "music")) if v and v > 0]
+    return min(caps) if caps else (0, None)
+
 class _Gaps:
     """For the log line written every five seconds: the longest wait between two pictures, and how many waits were
     longer than VIDEO_PAUSE_S, since the last take(). Before 26 Nov 2026 the log only had the number of pictures
@@ -358,11 +365,6 @@ class Bridge:
         if self.dongle and self.dongle.fps != self.carplay_fps():
             self.spawn(self.carplay_new_fps())
 
-    def fps_fixed(self):
-        """Pictures a second fixed from outside (CARPLAY_FPS in /etc/default/mtspi): the settings page then has no
-        row for them. None = the choice made in the settings page."""
-        return self.a.fps
-
     def carplay_fps(self):
         return self.a.fps or self.settings.carplay_fps
 
@@ -483,9 +485,9 @@ class Bridge:
                         await asyncio.get_running_loop().run_in_executor(None, img.save, "/var/tmp/cp.png")
                     self.log("manual_snap", ok=img is not None)
                     continue
-                if w.startswith(("callfps=", "musicfps=")):   # live video limit: "callfps=5", "musicfps=0" (0 = none)
+                if w.startswith(("callfps=", "musicfps=", "dashfps=")):   # live video limit: "dashfps=13", "callfps=5" (0 = none)
                     k, v = w.split("=", 1)
-                    setattr(self, "call_fps_live" if k == "callfps" else "music_fps", int(v))
+                    setattr(self, {"callfps": "call_fps_live", "musicfps": "music_fps", "dashfps": "dash_fps"}[k], int(v))
                     self.log("manual_fps", **{k: int(v)})
                     continue
                 if w.startswith("cpfps="):            # what the settings page does, without a dashboard: "cpfps=30"
@@ -1739,26 +1741,31 @@ class Bridge:
             await asyncio.sleep(0.3 if self.fast_bt_poll else 2)
 
     async def call_video_limit(self):
-        """During a call (BT or CarPlay) the Wi-Fi video to the bike can drop to --call-fps. It was 2 in the standard variant
-        (internal radio with Wi-Fi and SCO voice together: "hardware error" with full video, 23 and 25 Oct 2026); since 29 Oct
-        the default is 0 = no limit there too (CALL_FPS=2 or live "callfps=2" to go back)."""
+        """How many pictures a second the dashboard is sent at most (the session's min_interval).
+
+        Always: --dash-fps, 12 unless DASH_FPS says otherwise. The dashboard asks for the next picture as soon as it has
+        drawn the last one and takes about 15 a second at most; answered every time, it works at its limit and the
+        music it receives over Bluetooth on the same radio skips. On the bike on 29 Nov 2026, the same road, music
+        playing: without a limit (12-15 a second) skips, at 14 some, at 12 none and the map still fine to the eye, at
+        8 none but a map the rider did not like. What counts is how many pictures, not how heavy they are (15 light
+        ones a second skipped, 12 heavy ones did not). On 21 Nov, the ride with perfect music, the bridge of that day
+        delivered 8.5 to 12. DASH_FPS=0 or live "dashfps=0" takes the ceiling away.
+        During a call --call-fps and with CarPlay music --music-fps can ask for less than that (both 0 = nothing
+        more, the default): 2 was needed in calls on 23-25 Oct 2026 and 6 with music on 29 Oct, before the Pi was the
+        central of every link."""
+        self.dash_fps = self.a.dash_fps
         self.call_fps_live = self.a.call_fps
-        # with CarPlay music: no cap by default, in the standard variant too. On the night of 29 Oct 2026 at 2.4 GHz 6 fps
-        # were needed (skips without a limit), but the same evening with sniff after 2 s, Pi central on all links and JPEG q55:
-        # 13 fps and clean music. MUSIC_FPS=6 or live "musicfps=6" to go back
         self.music_fps = self.a.music_fps if self.a.music_fps is not None else 0
         limited = None
         while True:
-            fps = 0
-            if self.call:
-                fps = self.call_fps_live
-            elif self.music_fps and time.monotonic() - self.audio_src.get("carplay", 0) < 1.0:
-                fps = self.music_fps
+            call = self.call_fps_live if self.call else 0
+            music = self.music_fps if not self.call and time.monotonic() - self.audio_src.get("carplay", 0) < 1.0 else 0
+            fps, why = video_ceiling(self.dash_fps, call, music)
             if self.session is not None:
                 self.session.min_interval = 1.0 / fps if fps > 0 else 0.0
-            if fps != (limited or 0):
-                limited = fps
-                self.log("call_video_limit" if self.call else "music_video_limit", fps=fps or None)
+            if (fps, why) != limited:
+                limited = (fps, why)
+                self.log("video_limit", fps=fps or None, why=why)
             await asyncio.sleep(0.25)
 
     async def bt_reconnect(self):
@@ -1930,10 +1937,12 @@ if __name__ == "__main__":
     ap.add_argument("--screen", default="848x304")
     ap.add_argument("--fps", type=int, default=None,
                     help="pictures a second asked of CarPlay; not given = the choice in the settings page (15, 19 or 30)")
+    ap.add_argument("--dash-fps", type=float, default=12,
+                    help="pictures a second sent to the dashboard at most, at all times (0 = no ceiling)")
     ap.add_argument("--music-fps", type=int, default=None,
-                    help="video frame rate cap with CarPlay music (default 0 = none)")
+                    help="a lower ceiling while CarPlay music plays (default 0 = none)")
     ap.add_argument("--call-fps", type=float, default=0,
-                    help="frames per second to the bike during calls (default 0 = no limit)")
+                    help="a lower ceiling during calls (default 0 = none)")
     ap.add_argument("--audio-transfer", action="store_true", help="ask the Carlinkit for audioTransferOn (iPhone audio over Bluetooth)")
     ap.add_argument("--carplay-auto", action="store_true", help="start CarPlay as soon as the Carlinkit is present (instead of on demand)")
     ap.add_argument("--carplay-idle-off", type=float, default=0, help="seconds outside Ducati Connect before turning CarPlay off")
