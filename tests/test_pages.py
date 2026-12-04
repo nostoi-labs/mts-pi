@@ -162,17 +162,19 @@ def test_picture_quality_has_no_maximum():
     assert [settings.quality_label(v) for v in settings.QUALITY_CHOICES] == ["high", "low (more fps)"]
 
 
-def test_pictures_a_second_is_15_and_the_settings_page_has_no_row_for_them():
+def test_pictures_a_second_is_19_and_the_settings_page_has_no_row_for_them():
     """29 Nov 2026: CarPlay is asked for 15 pictures a second, enough to fill the 12 the dashboard is sent at most.
     1 Dec 2026: the row that let the rider ask for 19 or 30 is gone (they only made the Pi work harder), and a
-    choice saved by an earlier version is not taken up. CARPLAY_FPS in /etc/default/mtspi still fixes a number."""
-    assert settings.Settings().carplay_fps == 15
+    choice saved by an earlier version is not taken up. CARPLAY_FPS in /etc/default/mtspi still fixes a number.
+    4 Dec 2026: 19 asked for, still 12 sent at most (the picture came more evenly on the bike); a card that saved 15
+    with the version before asks for 19 too."""
+    assert settings.FPS_DEFAULT == 19 and settings.Settings().carplay_fps == 19
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "settings.json")
-        for saved_before in ({"lang": "en"}, {"carplay_fps": 19, "lang": "en"}, {"carplay_fps": 30, "lang": "en"},
+        for saved_before in ({"lang": "en"}, {"carplay_fps": 15, "lang": "en"}, {"carplay_fps": 30, "lang": "en"},
                              {"carplay_fps": 7, "lang": "en"}):
             json.dump(saved_before, open(path, "w"))
-            assert settings.Settings.load(path).carplay_fps == 15
+            assert settings.Settings.load(path).carplay_fps == 19
     b, d, saved = pages()
     b.launcher.page = "settings"
     assert [r[0] for r in b.launcher.settings_rows()] == ["lang", "autostart", "idle", "quality", "back"]

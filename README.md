@@ -236,6 +236,12 @@ minute before you connect with SSH.
 Three pairings, once. Steps 2 and 3 need only the Pi and the iPhone and can be done at home; step 1 is done at
 the bike, standing still, with the Pi powered.
 
+**Pair within two minutes of power-on.** A Pi that has never been paired stays visible to new devices for as long
+as it is on. Once it knows at least one device (the bike or a phone), it is visible only for the first two minutes
+after power-on: after that it no longer shows up in the lists of new devices until the next power-on, while the
+devices it already knows still connect to it. So, to pair a new phone or a new bike later, power the Pi off and on
+and pair within two minutes. Being always visible takes radio time from the music to the bike.
+
 1. **Bike ↔ Pi.** On the dashboard: Settings › **Bluetooth** › **Pairing** › **Phone**, and pick **MTS Pi**.
    The dashboard shows a pairing code: choose **Accept** (the Pi accepts on its side by itself). A few seconds
    later it says "Paired".
@@ -293,7 +299,7 @@ disconnecting the iPhone in the bike's Bluetooth menu brings it back.
 
 The settings page, on the dashboard: language (English or Italian), CarPlay at start-up, turning CarPlay off when
 you leave Ducati Connect, and picture quality (high, or low for slightly more frames). How many pictures a second
-CarPlay is asked for is not a setting: 15, of which the dashboard is sent 12 at most, because with more than that the
+CarPlay is asked for is not a setting: 19, of which the dashboard is sent 12 at most, because with more than that the
 music skips (see [Measured](#measured)). To leave the page, use its last row or hold the joystick up: in the Pi's own pages that is Back, as
 it is in CarPlay.
 
@@ -344,7 +350,8 @@ for the screen link, Wi-Fi on 2.4 GHz as on the bike.
 | The program restarts while CarPlay is connected | CarPlay back on the dashboard by itself in 20–23 s (the session is closed and opened again), 5 times out of 5 | bench, 25 Nov 2026 |
 | Music to the helmet while the dashboard is sent 15, 14, 12 and 8 pictures a second at most (motorway, satellite map with navigation) | by ear: skips, some skips, none, none (but at 8 the map is no longer pleasant); counted on the radio at 12: 0–1 pauses over 0.15 s a minute and the music at its full 360 kbit/s. Since then 12 is the most the dashboard is sent | bike, 29 Nov 2026 |
 | The same count in town with the heaviest pictures of the day (85–92 KB each) | the bike took 6–11 a second by itself, about 156 ms for each instead of 66–70 on the motorway; no skips heard | bike, 29 Nov 2026 |
-| CarPlay asked for 19, 15 and 12 pictures a second with 12 sent to an emulated dashboard, three minutes each | pictures late by more than half a period: 1.1%, 1.4% and 2.1%; so 15 are asked for, a little more than are sent | bench, 29 Nov 2026 |
+| CarPlay asked for 19, 15 and 12 pictures a second with 12 sent to an emulated dashboard, three minutes each | pictures late by more than half a period: 1.1%, 1.4% and 2.1%; so 15 were asked for, a little more than are sent | bench, 29 Nov 2026 |
+| CarPlay asked for 15 (a morning ride) and 19 (two evening rides), 12 sent to the dashboard at most | pauses of the picture 8.4 a minute at 15, 2.3–2.5 at 19; pictures sent 8.8 a second at 15, 9.3–9.8 at 19. Other things changed between the rides too (Wi-Fi channel, the Pi's Bluetooth quiet for part or all of the ride, a second iPhone's Wi-Fi off), so this alone proves little. Since then 19 are asked for | bike, 3 Dec 2026 |
 | The whole Bluetooth link to the bike lost while riding | the Pi noticed the music had nowhere to go after 3 s, the bike was back after 6 s and the music after 7 s; CarPlay stayed on the screen | bike, 29 Nov 2026 |
 | Power from the USB socket in the tank compartment (1 A at most) | no under-voltage through engine start and a ride; current on the bike not measured | bike, 16 Nov 2026 |
 | Temperature in the tank compartment (the one without the fan), 15 °C outside | 27–41 °C | bike, 16 Nov 2026 |
@@ -488,6 +495,7 @@ change: `sudo systemctl restart mtspi-bridge mtspi-hfp`.
 | `HOME_SSID` | your home Wi-Fi: the Pi returns to it when the bike is not there |
 | `BIKE_ADDR` | Bluetooth address of the bike, if its Bluetooth name does not start with `DUCATI` |
 | `BIKE_GRACE` | seconds without the bike before returning to the home Wi-Fi (default 45) |
+| `BT_QUIET_AFTER` | seconds after power-on during which the Pi is visible to new Bluetooth devices, once it knows one (default 120; `0` = always visible). See [Pairing](#pairing) |
 | `HFP_VR` | `0` turns off Siri, from the joystick held down and from the bike's phone button (on when the line is missing). On the ready-made card the line `SIRI=off` or `SIRI=on` in `mtspi.txt` sets it for you |
 | `HFP_VR_CALL` | how Siri is shown to the bike: `auto` (default) as a call when the bike does not declare voice recognition, `1` always as a call, `0` never |
 | `SIRI_WAIT_MIC` | `1` starts Siri only when the helmet microphone is open, instead of at once (bench only so far) |

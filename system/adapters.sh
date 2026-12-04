@@ -35,6 +35,8 @@ for h in /sys/class/bluetooth/hci*; do
         # the external radio's antenna, and music to the helmet had small glitches. The Pi reconnects the paired iPhone.
         busctl set-property org.bluez /org/bluez/$hci org.bluez.Adapter1 Discoverable b false || true
     else
+        # visible for pairing; once the card knows a device the bridge switches this and fast connectable off two
+        # minutes after its start, and again if this script runs later (radio reset) (mtspi/btquiet.py)
         busctl set-property org.bluez /org/bluez/$hci org.bluez.Adapter1 Discoverable b true || true
     fi
     busctl set-property org.bluez /org/bluez/$hci org.bluez.Adapter1 Pairable b true || true
@@ -57,11 +59,29 @@ done
 # (bluetoothctl connect only looks at the default radio). It runs in a separate unit so it does not delay boot.
 # A single round, and often too early (PipeWire's A2DP arrives ~7 s later: "Protocol not available"):
 # in the standard variant the bridge retries the iPhone (bluez.keep_connected) and mtspi-wifi-mode retries the bike.
-[ "$RECONNECT" = 1 ] && systemd-run --no-block --unit "mtspi-reconnect-$$" /bin/sh -c '
+# The bike first (BIKE_ADDR, otherwise the name DUCATI..., as mtspi-wifi-mode finds it), then the others, one at a time:
+# the radio calls one device at a time anyway, and one that is not there keeps it busy for ~5 s. Blocked devices are
+# skipped, the owner does not want them connected (3 Dec 2026: a blocked helmet was called at every power-on and the
+# bike waited behind it).
+# No ${...} inside the quoted script: systemd replaces those itself before the shell sees them (4 Dec 2026: the address
+# comparison was left with an empty string and a bike given by BIKE_ADDR was not put first). It ends with "true": a
+# device that does not answer is the normal case, not a failed unit.
+[ "$RECONNECT" = 1 ] && systemd-run --no-block --unit "mtspi-reconnect-$$" ${BIKE_ADDR:+--setenv=BIKE_ADDR=$BIKE_ADDR} /bin/sh -c '
     sleep 5                                        # PipeWire must have registered A2DP/HFP
+    bike=$(echo "$BIKE_ADDR" | tr "a-f:" "A-F_")
     for dev in $(busctl --system tree --list org.bluez | grep -E "^/org/bluez/hci[0-9]+/dev_[0-9A-F_]+$"); do
         t=$(busctl --system get-property org.bluez "$dev" org.bluez.Device1 Paired 2>/dev/null)   # really paired, not just "trusted"
-        [ "$t" = "b true" ] && timeout 20 busctl --system call org.bluez "$dev" org.bluez.Device1 Connect >/dev/null 2>&1 &
+        b=$(busctl --system get-property org.bluez "$dev" org.bluez.Device1 Blocked 2>/dev/null)
+        [ "$t" = "b true" ] && [ "$b" != "b true" ] || continue
+        if [ -n "$bike" ]; then
+            case "$dev" in */dev_"$bike") echo "0 $dev" ;; *) echo "1 $dev" ;; esac
+        elif busctl --system get-property org.bluez "$dev" org.bluez.Device1 Name 2>/dev/null | grep -qi "^s \"DUCATI"; then
+            echo "0 $dev"
+        else
+            echo "1 $dev"
+        fi
+    done | sort -s -k1,1 | while read -r _ dev; do
+        timeout 20 busctl --system call org.bluez "$dev" org.bluez.Device1 Connect >/dev/null 2>&1
     done
-    wait' >/dev/null 2>&1 || true
+    true' >/dev/null 2>&1 || true
 exit 0

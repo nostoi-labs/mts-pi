@@ -505,6 +505,12 @@ class Bridge:
                     self.dongle.keymap = w[7:]
                     self.log("manual_keymap", keymap=w[7:])
                     continue
+                if w == "btvisible" and getattr(self, "radio_quiet", None):   # visible again for a while, to pair a device
+                    try:
+                        await self.radio_quiet.visible_for(self.radio_quiet.after_s)
+                    except Exception as e:
+                        self.log("bt_quiet_error", error=f"{type(e).__name__}: {e}"[:160])
+                    continue
                 if w == "siri":                       # Siri as the joystick held down starts it (press and release)
                     await self.bike_siri(True)
                     self.log("manual_cmd", code="siri")
@@ -1618,6 +1624,8 @@ class Bridge:
             extra = [self.bt_real(), self.bt_agent(), self.music_bridge()]   # the HFP phone towards the bike is the mtspi-hfp service
             if not self.a.bike_audio.startswith("esp32") and os.environ.get("BT_RECONNECT", "1") != "0":
                 extra.append(self.bt_reconnect())    # standard variant: the Pi reconnects the iPhone (and the helmet on the bench)
+            if not self.a.bike_audio.startswith("esp32"):
+                extra.append(self.bt_quiet())        # standard variant: not visible two minutes after the start
         else:
             extra = []
         if self.a.pbap != "none":
@@ -1779,6 +1787,16 @@ class Bridge:
                 self.log("bt_reconnect_error", error=f"{type(e).__name__}: {e}"[:160])
                 await asyncio.sleep(10)
 
+    async def bt_quiet(self):
+        """Visible and fast connectable for the first two minutes, then quiet, if the card already knows a device
+        (mtspi/btquiet.py). In the pro variant the internal radio is never visible (mtspi-adapters)."""
+        from mtspi import btquiet
+        self.radio_quiet = btquiet.RadioQuiet(self.log, self.a.bt_quiet_after)
+        try:
+            await self.radio_quiet.run()
+        except Exception as e:                 # never worth stopping the bridge for
+            self.log("bt_quiet_error", error=f"{type(e).__name__}: {e}"[:160])
+
     async def bt_agent(self):
         """Pairing agent: if it fails to start (BlueZ down) it retries, the home screen stays up."""
         while True:
@@ -1935,8 +1953,11 @@ if __name__ == "__main__":
     ap.add_argument("--wifi", default="none", choices=["none", "nmcli"])
     ap.add_argument("--discovery-port", type=int, default=8158)
     ap.add_argument("--screen", default="848x304")
+    ap.add_argument("--bt-quiet-after", type=int, default=None,
+                    help="seconds after the start when Bluetooth stops being visible and fast connectable, if a device "
+                         "is already paired (not given = 120, 0 = never)")
     ap.add_argument("--fps", type=int, default=None,
-                    help="pictures a second asked of CarPlay; not given = the choice in the settings page (15, 19 or 30)")
+                    help="pictures a second asked of CarPlay; not given = 19 (settings.FPS_DEFAULT)")
     ap.add_argument("--dash-fps", type=float, default=12,
                     help="pictures a second sent to the dashboard at most, at all times (0 = no ceiling)")
     ap.add_argument("--music-fps", type=int, default=None,

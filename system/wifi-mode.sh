@@ -3,8 +3,8 @@
 # - bike: dedicated wpa_supplicant (mtspi-p2p.service) for Wi-Fi Direct, NetworkManager leaves wlan0 alone;
 # - home: NetworkManager on the home Wi-Fi (SSH, updates).
 # At boot it starts in bike mode (the case that has to be quick). It moves to home only if the bike does not
-# connect over Bluetooth for BIKE_GRACE seconds and a known Wi-Fi network is in sight (HOME_SSID, or any network
-# saved on the Pi); without one it stays in bike mode. It goes back to bike as
+# connect over Bluetooth for BIKE_GRACE seconds, the Wi-Fi Direct link to the dashboard is not up, and a known Wi-Fi
+# network is in sight (HOME_SSID, or any network saved on the Pi); without one it stays in bike mode. It goes back to bike as
 # soon as the bike connects. It also keeps the Bluetooth link to the bike up (the bike does not open it by
 # itself) and the iPhone's oFono modem powered (off = the dashboard shows "no service").
 set -u
@@ -67,8 +67,15 @@ home_ssids() {   # HOME_SSID if set; otherwise every Wi-Fi network saved on the 
     done
 }
 
+dash_link_up() {   # the Wi-Fi Direct link to the dashboard is up (the picture may be on it)
+    ls /sys/class/net 2>/dev/null | grep -q '^p2p-wlan0-'
+}
+
 home_visible() {   # in bike mode the scan is done by our own wpa_supplicant
     local list
+    # not while the dashboard is linked: a scan takes the only radio off the dashboard's channel for seconds, and
+    # moving to the home network would end the picture
+    dash_link_up && return 1
     list=$(home_ssids)
     [ -n "$list" ] || return 1
     $WPA scan >/dev/null 2>&1 || return 1

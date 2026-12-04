@@ -10,6 +10,9 @@ PartOf=bluetooth.service
 
 [Service]
 User=@USER@
+# switching the Bluetooth radio's fast connectable off two minutes after the start (mtspi/btquiet.py) is a kernel
+# management command, allowed only with this capability
+AmbientCapabilities=CAP_NET_ADMIN
 Environment=XDG_RUNTIME_DIR=/run/user/@UID@
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/@UID@/bus
 # settings: edit /etc/default/mtspi, then  sudo systemctl restart mtspi-bridge
