@@ -1,16 +1,184 @@
 # MTS Pi — Apple CarPlay on the Ducati Multistrada V4 S dashboard
 
-Apple CarPlay on the **original 6.5" dashboard** of the Ducati Multistrada V4 S, using a **Raspberry Pi 3 A+** and a
-**Carlinkit CPC200-CCPA** dongle: about 110 € of parts at late-2026 prices, plus a microSD card and a short USB
-cable. Nothing on the bike is modified and nothing is installed on the iPhone. The Pi sits in the tank
-compartment, powered by the USB socket there. It connects to the dashboard the way a phone running the Ducati
-Connect app does, and to the iPhone it looks like a car with wireless CarPlay.
+MTS Pi puts Apple CarPlay on the **original 6.5" dashboard** of the Ducati Multistrada V4 S, driven with the
+handlebar joystick, with music, navigation voice and calls in the helmet. It runs on a **Raspberry Pi 3 A+** with a
+**Carlinkit CPC200-CCPA** dongle, which sit in the tank compartment and take their power from the USB socket there.
+Nothing on the bike is modified and nothing is installed on the iPhone: the Pi connects to the dashboard the way a
+phone running the Ducati Connect app does, and to the iPhone it looks like a car with wireless CarPlay.
+
+**🇮🇹 Guida in italiano: [README.it.md](README.it.md)**
 
 ![CarPlay on the dashboard of the Multistrada V4 S](docs/photos/carplay-on-the-dashboard.jpg)
 
 *CarPlay on the bike's own dashboard, 16 Nov 2026. The first icon in the second row is the button that leads
 back to the Pi's home screen. The picture on it is the one we chose for our own dongle: MTS Pi ships none, and
 without one the button is a plain red square with the letter M.*
+
+> **Status: beta, tried on the bike** since 16 Nov 2026. What has been tried, and how: [Status](#status).
+
+> **Unofficial project, at your own risk.** MTS Pi is a hobby project, not a product. It is not affiliated with,
+> endorsed by or supported by Ducati, Apple, Bosch, Carlinkit or Raspberry Pi. Set things up with the bike standing
+> still, and ride with your eyes on the road: you are responsible for riding safely and for the traffic laws that
+> apply to you.
+
+On this page: [What you need](#what-you-need) · [Install](#install) · [Using it on the bike](#using-it-on-the-bike) ·
+[If something goes wrong](#if-something-goes-wrong). The details follow: [Status](#status) ·
+[How it works](#how-it-works) · [Hardware](#hardware) · [Install in detail](#install-in-detail) ·
+[Settings](#settings) · [What works](#what-works) · [Measured](#measured) · [Things we learned](#things-we-learned) ·
+[Known limits](#known-limits) · [Roadmap](#roadmap) · [Our build](#our-build) ·
+[Repository layout](#repository-layout) · [License](#license).
+
+## What you need
+
+- **Raspberry Pi 3 Model A+**, with a small heatsink. The only board tested.
+- **Carlinkit CPC200-CCPA**, the "wireless CarPlay for Android head units" dongle (it shows up as *AutoKit*).
+  **Not** the "wired to wireless" adapters such as the 2air: those need a car that already has CarPlay. Once yours
+  works, do not update its firmware.
+- **microSD card**: 8 GB at least. A 32 GB **Class 10** card (A1 if you can) is the simple choice.
+- **A short USB-A to micro-USB cable**, 15–30 cm, better with the micro-USB plug angled at 90°: it powers the Pi
+  from the USB socket in the tank compartment.
+- **A computer with an SD card reader** (or a USB adapter for microSD cards): Mac, Windows or Linux.
+- An iPhone with CarPlay.
+
+About 110 € for the Pi and the dongle at late-2026 prices, plus the card (13–23 €) and the cable. A case is
+optional; a ventilated tank compartment is strongly recommended for summer. Details on every part:
+[Hardware](#hardware).
+
+## Install
+
+Three steps: write the card on your computer, start the Pi, pair it with the bike and the iPhone. The Pi needs no
+keyboard, no screen and no home Wi-Fi.
+
+### 1. Write the card with MTS Pi Installer
+
+**MTS Pi Installer** is a small program for Mac and Windows that prepares the card in one go. Download it from the
+[Releases page](https://github.com/nostoi-labs/mts-pi/releases): `MTS-Pi-Installer-0.8-mac.zip` or
+`MTS-Pi-Installer-0.8-windows.zip` (the number changes with new versions).
+
+- **Mac.** Unpack the zip and open *MTS Pi Installer*. It is signed and notarized by Apple, so it opens like any
+  other program. It runs on Macs with Apple silicon (M1 or later); on an older Mac with an Intel processor, use
+  Raspberry Pi Imager as described just below. When the writing starts, macOS asks for your computer's password in a window of its own called
+  *authopen*: that is the system asking permission to write the card.
+- **Windows.** Unpack the zip (*Extract all*), open the folder *MTS Pi Installer* and run *MTS Pi Installer.exe*,
+  leaving it with the other files of that folder. The program is not signed yet, so Windows first shows
+  "Windows protected your PC" and an unknown publisher: click **More info**, then **Run anyway** (on Windows in
+  Italian: *Ulteriori informazioni*, then *Esegui comunque*). When the writing starts, Windows asks whether to allow
+  this app to make changes to your device: answer **Yes**, that is the permission to write the card. The same
+  program runs on Intel, AMD and Arm PCs. The Windows version is new and has been tried less than the Mac one.
+
+The window speaks English or Italian (buttons at the top) and has four steps:
+
+1. **Version.** It finds the newest card image on GitHub, downloads it and checks it against the checksum published
+   with it; the download is kept for the next card. You can also choose an image file you already have.
+2. **Card.** Put the microSD card in the reader: it shows up by itself. Only memory cards and USB sticks between
+   8 and 300 GB are listed, never the disks of the computer or external hard disks. Everything on the card you pick
+   is erased.
+3. **Settings.** All of them optional, and all of them can be changed later in the file `mtspi.txt` on the card
+   (see [The settings file on the card](#the-settings-file-on-the-card)):
+   - **Country**: two letters (IT, DE, FR, GB, US). It sets which Wi-Fi channels the Pi may use. Recommended.
+   - **Siri** from the helmet: on, unless you switch it off here.
+   - **Icon in CarPlay**: the picture and the name (12 characters at most) of the icon that brings you back from
+     CarPlay to the Pi's own page. Without them, a red square with the letter M, named MTS.
+   - **Home Wi-Fi**: name and password. Away from the bike the Pi joins it, so you can reach it from your
+     computer. The password is deleted from the card after the first start. The bike does not need it.
+   - **For the curious**: keep the logs on the card, and an SSH public key for remote login as user `mtspi`.
+4. **Write.** A summary, a box to tick to confirm that the card will be erased, then the work: download, check,
+   writing, the whole card read back and compared with the image, settings filled in. Ten to twenty minutes in all, depending on the card,
+   most of it writing the card. At the end the card is ejected and can be taken out.
+
+### Intel Mac, Linux, or without the installer
+
+Download the card image `mts-pi-….img.xz` from the [Releases page](https://github.com/nostoi-labs/mts-pi/releases)
+and write it with [Raspberry Pi Imager](https://www.raspberrypi.com/software/): device *Raspberry Pi 3*, operating
+system **Use custom** (at the bottom of the list) and the file, then your card. Choose the card by its size: the
+disk you pick is erased. If the program asks whether to apply customisation settings, answer **No**. Its progress
+counter goes past 100 %: that is normal, wait until it says the card can be removed. Country, home Wi-Fi and the
+other settings can then be written by hand in `mtspi.txt` on the card. Pictures of every step:
+[Writing the card with Raspberry Pi Imager](#writing-the-card-with-raspberry-pi-imager).
+
+### 2. Start the Pi
+
+Put the card in the Pi, plug the Carlinkit into its USB port and power the Pi through its micro-USB port: on the
+bike from the USB socket in the tank compartment (1 A at most: nothing else should share it), at home from a
+supply of 2 A or more. If your tank compartment is the ventilated one, put the Pi with the openings of its case
+facing up and leave the slots in the bottom of the tray free.
+
+The first start takes two to three minutes: the Pi finishes setting itself up, then restarts once by itself and
+comes back with the card protected against power cuts. Leave it alone until then. When **MTS Pi** shows up among
+the Bluetooth devices on your iPhone and stays there, it is ready. The light on the Carlinkit stays red until
+CarPlay connects.
+
+### Pairing
+
+Three pairings, once. Steps 2 and 3 need only the Pi and the iPhone and can be done at home; step 1 is done at
+the bike, standing still, with the Pi powered.
+
+**Pair within two minutes of power-on.** Until it knows its first device the Pi stays visible to new devices for as
+long as it is on. After that it is visible only for the first two minutes after power-on (on the bike: after
+key-on), while the devices it already knows still connect to it at any time. So, to pair a new phone or a new bike
+later, power the Pi off and on (key off and on) and pair within two minutes.
+
+1. **Bike ↔ Pi.** On the dashboard: Settings › **Bluetooth** › **Pairing** › **Phone**, and pick **MTS Pi**.
+   The dashboard shows a pairing code: choose **Accept** (the Pi accepts on its side by itself). A few seconds
+   later it says "Paired".
+
+   | | | |
+   |---|---|---|
+   | ![Bluetooth in the settings menu](docs/photos/pairing-1-bluetooth-menu.jpg) | ![Pairing, Phone](docs/photos/pairing-2-phone.jpg) | ![MTS Pi found](docs/photos/pairing-3-mts-pi.jpg) |
+   | ![Pairing code, Accept](docs/photos/pairing-4-code.jpg) | ![Paired](docs/photos/pairing-5-paired.jpg) | ![The bike's device list](docs/photos/bluetooth-list-on-the-dashboard.jpg) |
+2. **iPhone ↔ Pi.** On the iPhone: Settings › Bluetooth › **MTS Pi**, and confirm the code the iPhone shows (the
+   Pi accepts by itself). Then tap the **(i)** next to MTS Pi and turn on **Sync Contacts** (leave **All
+   Contacts** ticked) and **Show Message Notifications** (on some iOS versions it reads *Show Notifications*):
+   the bike's Phone menu and the caller's name use them. The two switches appear a few seconds after pairing;
+   the phonebook reaches the Pi within a few minutes.
+
+   <img src="docs/photos/iphone-bluetooth-mts-pi.png" width="300" alt="The MTS Pi page in the iPhone's Bluetooth settings, with both switches on">
+
+   *The page behind the (i) next to MTS Pi on the iPhone, with both switches on.*
+3. **iPhone ↔ Carlinkit.** In the same list pick the dongle (its name starts with **AutoKit**) and accept
+   "Use CarPlay". It takes about ten seconds, once; after that CarPlay connects by itself, about ten seconds
+   after the Pi has started.
+
+With the three pairings done, whatever plays in CarPlay comes out of the helmet, and **Ducati Connect** on the
+dashboard becomes selectable.
+
+If your iPhone was paired with the bike directly, **disconnect** it there (no need to delete the pairing): the
+bike keeps one phone at a time, and now that phone is the Pi. As long as the iPhone stays in the bike's list, the
+bike may connect to it again at key-on instead of the Pi; when that happens Ducati Connect has no CarPlay, and
+disconnecting the iPhone in the bike's Bluetooth menu brings it back.
+
+### Two settings not to get wrong
+
+- **On the iPhone**: Settings › Accessibility › Touch › **Call Audio Routing** must be on **Automatic**, as it
+  comes. On *Bluetooth Headset* the iPhone sends the voice of every call to the Pi instead of CarPlay, and the call
+  never reaches the helmet.
+- **On the bike**: the helmet must be paired with the bike as the **rider's** headset. A helmet paired only as the
+  passenger's, or only for music, gets the music but not the calls.
+
+## Using it on the bike
+
+1. **Turn the key.** The Pi starts with the bike and connects by itself: Ducati Connect was ready between 53 s and
+   100 s after key-on in our tests on the bike.
+2. **Open Ducati Connect** on the dashboard: the Pi's home screen appears, and CarPlay starts by itself (you can
+   turn that off in the Pi's settings).
+3. **The joystick in CarPlay**: **up and down** move the selection one step in that direction; **left and right**
+   go to the previous and the next item, like the wheel of a car's controller (in a map application that is how
+   you reach the buttons on the map, while up and down move the map); the centre press selects. **Hold the joystick
+   up for one second to go back** one level. Holding the joystick left is the bike's own way out of Ducati Connect.
+4. **Back to the Pi's home screen**: the **M** icon among the CarPlay apps (a red square named MTS, or the picture
+   and name you chose in the installer). The home screen shows what is connected and has the Pi's settings:
+   language (English or Italian), CarPlay at start-up, turning CarPlay off when you leave Ducati Connect, and
+   picture quality.
+5. **Siri**: hold the joystick **down** for about a second, wait for the bike's tone in the helmet (about three
+   seconds later) or for the green box at the top right of the screen, the same one you see during a call, and
+   speak; words spoken before it are lost. The dashboard shows a call while Siri listens. The same goes for
+   anything else that uses the microphone, such as dictating a message.
+6. **Calls** ring on the dashboard with the caller's name; answer and hang up from the bike or from the helmet.
+   Calls placed from CarPlay come to the helmet the same way.
+7. **Leave Ducati Connect** whenever you want: music and calls keep going, and the bike's own **Music** and
+   **Phone** menus show the track title, play/pause/skip, and the recent calls with their names.
+
+![The joystick in CarPlay: what a press and a one-second hold do](docs/joystick.svg)
 
 | | |
 |---|---|
@@ -19,49 +187,67 @@ without one the button is a plain red square with the letter M.*
 *Left: CarPlay's own dashboard view, engine running. Right: from the map to the apps with the joystick, filmed on
 the bike (14 s, no sound).*
 
-What you get on the bike:
-
-- **CarPlay on the dashboard**, drawn at the dashboard's own size and driven with the handlebar joystick: Maps,
-  Waze, Google Maps, music, podcasts;
-- **music and navigation voice in the helmet**, through the bike's own Bluetooth link to the intercom;
-- **phone calls**: ring with the caller's name, answer and hang up from the bike or the helmet button, voice
-  both ways;
-- the bike's own **Music** and **Phone** menus keep working: track title and play/pause/skip, recent calls with
-  their names;
-- a small **home screen** of the Pi inside Ducati Connect: start and stop CarPlay, see what is connected, settings.
-
 ![The Pi's home screen](docs/home-screen.png)
 
 *The Pi's home screen, drawn by the code at 848×304: the area the dashboard gives to Ducati Connect.*
 
-> **Status: beta, tried on the bike.** On 16 Nov 2026, on a Multistrada V4 S with the ready-made card: pairing
-> from scratch, CarPlay on the dashboard while riding, joystick, music with the titles in the bike's menu, recent
-> calls with their names in the bike's Phone menu, a call placed from CarPlay and closed from the bike, power from the USB socket in the tank compartment. Still open
-> after that evening: once the dashboard dropped off the air for half a minute and CarPlay came back only after
-> key off and on (the part that was our fault is fixed, not yet tried on the bike again); incoming calls have
-> been tried on the bench only.
-> On 21 Nov 2026, a second ride, with the card protected against power cuts: about ten key-offs and key-ons without
-> a problem, the iPhone's real battery and signal in the bike's status bar, the bike's Wi-Fi joined in 2–5 s,
-> calls, and Siri from the helmet once the Pi showed it to the bike as a call. The same ride found three faults
-> that needed the key or the Pi's plug: twice the Pi's radio chip gave way with many things going on at once, and
-> once the bike's Wi-Fi gave no address and the Pi did not try again. The current image tries again and restarts
-> the radio, or itself, when that happens (see [Known limits](#known-limits)): that part has been tried on the
-> bench only.
-> On 22 and 23 Nov 2026 the bench found what made the radio chip give way: an open voice link (a call, or Siri) on
-> the serial port the chip normally uses. With Bluetooth moved to the Pi's other serial port the fault did not come
-> back in 4,165 openings of the voice link, over one night and a morning (14 hours) with a real map on the screen,
-> music and the phonebook downloading. Then the bike said otherwise: on 28 and 29 Nov 2026, with Bluetooth on that
-> other port, the music skipped badly for the first ten minutes after every key-on, and on the usual port it did
-> not. So the image keeps the usual port and the Pi recovers by itself the few times the chip stops (see
-> [Known limits](#known-limits)).
-> The same two rides found why the music skipped the rest of the time, and it was not the port: the dashboard was
-> being sent too many pictures a second. It now gets 12 at most.
-> `install.sh` on a blank system has not been run on a real Pi yet. This page is updated as things are tried.
+**Updates.** A newer version can be installed from a file, without writing the card again: download
+`mts-pi-update-….tar.gz` from the [Releases page](https://github.com/nostoi-labs/mts-pi/releases), copy it as it is
+(do not unpack it) onto the `bootfs` drive that your computer shows when the card is in the reader, next to
+`mtspi.txt`, put the card back and power the Pi. It installs the new version, restarts once and writes what happened
+in `mts-pi-update-result.txt` on the same drive; pairings and settings stay. To go back to the version before, put a
+file named `mts-pi-rollback.txt` (empty is fine) on the same drive and power the Pi. When a version needs a new card
+image, the update says so: write the card again with the installer, and pair again. Details:
+[Updating without writing the card again](#updating-without-writing-the-card-again).
 
-> **Unofficial project, at your own risk.** MTS Pi is a hobby project, not a product. It is not affiliated with,
-> endorsed by or supported by Ducati, Apple, Bosch, Carlinkit or Raspberry Pi. Set things up with the bike standing
-> still, and ride with your eyes on the road: you are responsible for riding safely and for the traffic laws that
-> apply to you.
+## If something goes wrong
+
+- **The Bluetooth link to the bike drops once, in the first minute or two after key-on.** It comes back by itself,
+  after a few seconds to about a minute and a half. If the music does not
+  come back, turn the key off and on.
+- **In town the music has short pauses.** With many Bluetooth devices around, the music can have short gaps.
+- **The iPhone does not connect to the Pi by itself at key-on.** Some iPhones do not: on the iPhone, Settings ›
+  Bluetooth, tap **MTS Pi**.
+- **CarPlay stays on "Connecting" for more than a minute or two**, or the dashboard says "Ducati Connect may have a
+  connection problem" and CarPlay does not come back: turn the key off and on.
+- **The helmet was switched off and on while riding, and the voice came back but not the music**: turn the key off
+  and on.
+- **Ducati Connect has no CarPlay** and the iPhone is still in the bike's Bluetooth list: the bike connected to the
+  iPhone instead of the Pi. Disconnect the iPhone in the bike's Bluetooth menu.
+
+Everything else we know of: [Known limits](#known-limits).
+
+---
+
+## Status
+
+**Beta, tried on the bike.** On 16 Nov 2026, on a Multistrada V4 S with the ready-made card: pairing
+from scratch, CarPlay on the dashboard while riding, joystick, music with the titles in the bike's menu, recent
+calls with their names in the bike's Phone menu, a call placed from CarPlay and closed from the bike, power from the USB socket in the tank compartment. Still open
+after that evening: once the dashboard dropped off the air for half a minute and CarPlay came back only after
+key off and on (the part that was our fault is fixed, not yet tried on the bike again); incoming calls have
+been tried on the bench only.
+
+On 21 Nov 2026, a second ride, with the card protected against power cuts: about ten key-offs and key-ons without
+a problem, the iPhone's real battery and signal in the bike's status bar, the bike's Wi-Fi joined in 2–5 s,
+calls, and Siri from the helmet once the Pi showed it to the bike as a call. The same ride found three faults
+that needed the key or the Pi's plug: twice the Pi's radio chip gave way with many things going on at once, and
+once the bike's Wi-Fi gave no address and the Pi did not try again. The current image tries again and restarts
+the radio, or itself, when that happens (see [Known limits](#known-limits)): that part has been tried on the
+bench only.
+
+On 22 and 23 Nov 2026 the bench found what made the radio chip give way: an open voice link (a call, or Siri) on
+the serial port the chip normally uses. With Bluetooth moved to the Pi's other serial port the fault did not come
+back in 4,165 openings of the voice link, over one night and a morning (14 hours) with a real map on the screen,
+music and the phonebook downloading. Then the bike said otherwise: on 28 and 29 Nov 2026, with Bluetooth on that
+other port, the music skipped badly for the first ten minutes after every key-on, and on the usual port it did
+not. So the image keeps the usual port and the Pi recovers by itself the few times the chip stops (see
+[Known limits](#known-limits)).
+
+The same two rides found why the music skipped the rest of the time, and it was not the port: the dashboard was
+being sent too many pictures a second. It now gets 12 at most.
+
+`install.sh` on a blank system has not been run on a real Pi yet. This page is updated as things are tried.
 
 ## How it works
 
@@ -124,11 +310,12 @@ there is.
 dongle's plug in the USB port. Centre: the side with the power input, the small micro-USB port on the left (HDMI
 and audio are not used). Right: the dongle.*
 
-## Install
+## Install in detail
 
-There are two ways. Both end with the same system on the card.
+There are three ways to the same system on the card: MTS Pi Installer (see [Install](#install)), Raspberry Pi
+Imager with the ready-made image, and a manual installation on a Raspberry Pi OS you set up yourself.
 
-### The easy way: a ready-made card, no commands
+### Writing the card with Raspberry Pi Imager
 
 You need a computer with an SD card reader (or a USB adapter for microSD cards).
 
@@ -155,46 +342,53 @@ You need a computer with an SD card reader (or a USB adapter for microSD cards).
 
    *Raspberry Pi Imager 2.0 on a Mac, writing the image to an old 8 GB Class 4 card: about 17 minutes of writing,
    then the verification and the final message (last two pictures).*
-4. **Start the Pi.** Put the card in the Pi, plug the Carlinkit into its USB port and power the Pi through its
-   micro-USB port (at home from a 2 A supply, on the bike from the socket in the tank compartment). The first start
-   takes two to three minutes (about two on a fast card, three on an old Class 4 one): the Pi finishes setting
-   itself up, then restarts once
-   by itself and comes back with the card protected (see below). Leave it alone until then: if the iPhone already
-   knows the dongle, CarPlay connects for a moment during that first start, drops at the restart and comes back
-   to stay. When **MTS Pi**
-   shows up among the Bluetooth devices on your iPhone and stays there, it is ready: go on with
-   [Pairing](#pairing). The light on the Carlinkit stays red until CarPlay connects.
 
-That is all. The Pi does not need your home Wi-Fi, a keyboard or a screen. To update, write a newer image the same
-way and pair again.
+### The first start
 
-**The card is protected against power cuts.** The bike cuts the power to the Pi at every key-off, without
-warning. On the ready-made card nothing is written while the Pi works: the system is read-only, pairings,
-phonebook and settings sit on a small partition of their own that is written only when one of them changes, and
-the logs stay in memory. On our bench the Pi lost power 300 times in a row and came back every time with
-everything in place; it also did when the power went ten seconds after pairing an iPhone, in the middle of saving
-the phonebook, and with CarPlay in use. If you want to change the system yourself (an update, an experiment),
-write `PROTECT=off` in `mtspi.txt`: the Pi restarts once and stays writable until you write `PROTECT=on` or delete
-the word. A manual installation is not protected.
+Put the card in the Pi, plug the Carlinkit into its USB port and power the Pi through its micro-USB port (at home
+from a 2 A supply, on the bike from the socket in the tank compartment). The first start takes two to three minutes
+(about two on a fast card, three on an old Class 4 one): the Pi finishes setting itself up, then restarts once by
+itself and comes back with the card protected (see below). Leave it alone until then: if the iPhone already knows
+the dongle, CarPlay connects for a moment during that first start, drops at the restart and comes back to stay.
+When **MTS Pi** shows up among the Bluetooth devices on your iPhone and stays there, it is ready: go on with
+[Pairing](#pairing). The light on the Carlinkit stays red until CarPlay connects.
 
-**Optional: your country, home Wi-Fi and remote access.** After writing the card, take it out and put it back
-in: your computer shows a small drive called `bootfs`. On it there is a text file, `mtspi.txt`. Open it with any
-text editor and fill in what you want: the two-letter code of your country (recommended), the name and password
-of your home Wi-Fi, and an SSH public key if you want to log in to the Pi from your computer
-(`ssh mtspi@mts-pi.local`). The Pi applies the file at every start and removes the Wi-Fi password from it once it
-has been used. With a home Wi-Fi set, and no bike around, the Pi joins it about a minute and a half after
-power-on. The same file has a line that switches Siri off, `SIRI=off` (see
-[Known limits](#known-limits)), the `PROTECT=` line described above, and `LOGS=card`, which keeps the logs on the
-card instead of in memory. Leave the file as it is if none of this means anything to you.
+That is all. The Pi does not need your home Wi-Fi, a keyboard or a screen. To move to a version that needs a new
+card image, write the card again the same way and pair again.
 
-**Updating without writing the card again.** A card that already runs a version with this feature takes the next
-ones from a file. Download `mts-pi-update-….tar.gz` from the [Releases page](https://github.com/nostoi-labs/mts-pi/releases),
-copy it as it is (do not unpack it) onto the `bootfs` drive of the card, next to `mtspi.txt`, put the card back and
-power the Pi. It checks the file, installs the new version next to the old one, switches to it, restarts once and
-writes what happened in `mts-pi-update-result.txt` on the same drive. Pairings and settings stay as they are. If the
-file is damaged, or the new version does not start on your card, nothing changes and the result file says why. To go
-back to the version before, put a file named `mts-pi-rollback.txt` (empty is fine) on the same drive and power the
-Pi. The power can go at any moment of all this: the card holds either the old program or the new one, never half of
+### The card is protected against power cuts
+
+The bike cuts the power to the Pi at every key-off, without warning. On the ready-made card nothing is written
+while the Pi works: the system is read-only, pairings, phonebook and settings sit on a small partition of their own
+that is written only when one of them changes, and the logs stay in memory. On our bench the Pi lost power 300
+times in a row and came back every time with everything in place; it also did when the power went ten seconds after
+pairing an iPhone, in the middle of saving the phonebook, and with CarPlay in use. If you want to change the system
+yourself (an update, an experiment), write `PROTECT=off` in `mtspi.txt`: the Pi restarts once and stays writable
+until you write `PROTECT=on` or delete the word. A manual installation is not protected.
+
+### The settings file on the card
+
+After writing the card, take it out and put it back in: your computer shows a small drive called `bootfs`. On it
+there is a text file, `mtspi.txt`; MTS Pi Installer fills it in for you, and it can be edited by hand with any text
+editor. In it: the two-letter code of your country (`WIFI_COUNTRY`, recommended), the name and password of your
+home Wi-Fi (`WIFI_NAME`, `WIFI_PASSWORD`), and an SSH public key if you want to log in to the Pi from your computer
+(`SSH_KEY`, then `ssh mtspi@mts-pi.local`). The Pi applies the file at every start and removes the Wi-Fi password
+from it once it has been used. With a home Wi-Fi set, and no bike around, the Pi joins it about a minute and a half
+after power-on. The same file has a line that switches Siri off, `SIRI=off` (see [Known limits](#known-limits));
+the name and the picture of the icon in CarPlay, `CARPLAY_NAME` (12 characters at most) and `CARPLAY_ICON` (the
+name of a PNG file copied next to `mtspi.txt`); the `PROTECT=` line described above; and `LOGS=card`, which keeps
+the logs on the card instead of in memory. Leave the file as it is if none of this means anything to you.
+
+### Updating without writing the card again
+
+A card that already runs a version with this feature takes the next ones from a file. Download
+`mts-pi-update-….tar.gz` from the [Releases page](https://github.com/nostoi-labs/mts-pi/releases), copy it as it is
+(do not unpack it) onto the `bootfs` drive of the card, next to `mtspi.txt`, put the card back and power the Pi. It
+checks the file, installs the new version next to the old one, switches to it, restarts once and writes what
+happened in `mts-pi-update-result.txt` on the same drive. Pairings and settings stay as they are. If the file is
+damaged, or the new version does not start on your card, nothing changes and the result file says why. To go back
+to the version before, put a file named `mts-pi-rollback.txt` (empty is fine) on the same drive and power the Pi.
+The power can go at any moment of all this: the card holds either the old program or the new one, never half of
 each. Only the program is updated, not the operating system: when a version needs a new card image, the update says
 so and is not installed. *(Tried on a real protected card on 23 Nov 2026: update, way back, a package for a newer
 image and a damaged one both refused, and eleven power cuts at different moments of an update, each of which the Pi
@@ -231,69 +425,7 @@ setup without the Carlinkit). You can run it again at any time, for example afte
 that. Without the bike it goes back to your home Wi-Fi after about a minute. So after a reboot at home, wait a
 minute before you connect with SSH.
 
-## Pairing
-
-Three pairings, once. Steps 2 and 3 need only the Pi and the iPhone and can be done at home; step 1 is done at
-the bike, standing still, with the Pi powered.
-
-**Pair within two minutes of power-on.** A Pi that has never been paired stays visible to new devices for as long
-as it is on. Once it knows at least one device (the bike or a phone), it is visible only for the first two minutes
-after power-on: after that it no longer shows up in the lists of new devices until the next power-on, while the
-devices it already knows still connect to it. So, to pair a new phone or a new bike later, power the Pi off and on
-and pair within two minutes. Being always visible takes radio time from the music to the bike.
-
-1. **Bike ↔ Pi.** On the dashboard: Settings › **Bluetooth** › **Pairing** › **Phone**, and pick **MTS Pi**.
-   The dashboard shows a pairing code: choose **Accept** (the Pi accepts on its side by itself). A few seconds
-   later it says "Paired".
-
-   | | | |
-   |---|---|---|
-   | ![Bluetooth in the settings menu](docs/photos/pairing-1-bluetooth-menu.jpg) | ![Pairing, Phone](docs/photos/pairing-2-phone.jpg) | ![MTS Pi found](docs/photos/pairing-3-mts-pi.jpg) |
-   | ![Pairing code, Accept](docs/photos/pairing-4-code.jpg) | ![Paired](docs/photos/pairing-5-paired.jpg) | ![The bike's device list](docs/photos/bluetooth-list-on-the-dashboard.jpg) |
-2. **iPhone ↔ Pi.** On the iPhone: Settings › Bluetooth › **MTS Pi**, and confirm the code the iPhone shows (the
-   Pi accepts by itself). Then tap the **(i)** next to MTS Pi and turn on **Sync Contacts** (leave **All
-   Contacts** ticked) and **Show Message Notifications** (on some iOS versions it reads *Show Notifications*):
-   the bike's Phone menu and the caller's name use them. The two switches appear a few seconds after pairing;
-   the phonebook reaches the Pi within a few minutes.
-
-   One more setting to check on the iPhone: Settings › Accessibility › Touch › **Call Audio Routing** must be on
-   **Automatic**, as it comes. On *Bluetooth Headset* the iPhone sends every call to the Pi's own Bluetooth link
-   instead of CarPlay, and the call never reaches the helmet (found with a second rider's phone on 29 Nov 2026,
-   and repeated on the bench: on *Automatic* the same phone's calls were fine in both directions).
-
-   <img src="docs/photos/iphone-bluetooth-mts-pi.png" width="300" alt="The MTS Pi page in the iPhone's Bluetooth settings, with both switches on">
-
-   *The page behind the (i) next to MTS Pi on the iPhone, with both switches on.*
-3. **iPhone ↔ Carlinkit.** In the same list pick the dongle (its name starts with **AutoKit**) and accept
-   "Use CarPlay". It takes about ten seconds, once; after that CarPlay connects by itself, about ten seconds
-   after the Pi has started.
-
-With the three pairings done, whatever plays in CarPlay comes out of the helmet, and **Ducati Connect** on the
-dashboard becomes selectable.
-
-If your iPhone was paired with the bike directly, **disconnect** it there (no need to delete the pairing): the
-bike keeps one phone at a time, and now that phone is the Pi. As long as the iPhone stays in the bike's list, the
-bike may connect to it again at key-on instead of the Pi; when that happens Ducati Connect has no CarPlay, and
-disconnecting the iPhone in the bike's Bluetooth menu brings it back.
-
-## Using it
-
-1. Turn the key. The Pi boots with the bike and connects by itself: Ducati Connect was ready between 53 s and
-   100 s after key-on in our tests on the bike.
-2. Open **Ducati Connect** on the dashboard: the Pi's home screen appears, and CarPlay starts by itself (you can
-   turn that off in the settings).
-3. In CarPlay the joystick **up and down** moves the selection one step in that direction; **left and right** go
-   to the previous and the next item, like the wheel of a car's controller (in a map application that is how
-   you reach the buttons on the map, while up and down move the map); the centre press selects. **Hold the
-   joystick up for one second to go back** one level. The red **M** icon among the apps (or your own picture, see
-   [Settings](#settings)) brings you back to the Pi's home screen. Holding the joystick left is the bike's own
-   way out of Ducati Connect.
-
-   ![The joystick in CarPlay: what a press and a one-second hold do](docs/joystick.svg)
-4. Calls ring on the dashboard with the caller's name; answer and hang up from the bike or from the helmet.
-5. Leave Ducati Connect whenever you want: music and calls keep going.
-6. If the dashboard says "Ducati Connect may have a connection problem" and CarPlay does not come back within a
-   minute or two, turn the key off and on.
+## Settings
 
 ![Settings](docs/settings-screen.png)
 
@@ -302,6 +434,36 @@ you leave Ducati Connect, and picture quality (high, or low for slightly more fr
 CarPlay is asked for is not a setting: 19, of which the dashboard is sent 12 at most, because with more than that the
 music skips (see [Measured](#measured)). To leave the page, use its last row or hold the joystick up: in the Pi's own pages that is Back, as
 it is in CarPlay.
+
+Most settings are on the dashboard. On the ready-made card the few that are set before the first start (country,
+home Wi-Fi, Siri, the icon in CarPlay, logs) go in `mtspi.txt`: see
+[The settings file on the card](#the-settings-file-on-the-card). The rest live in `/etc/default/mtspi` (one
+`NAME=value` per line); after a change: `sudo systemctl restart mtspi-bridge mtspi-hfp`.
+
+| Setting | Meaning |
+|---|---|
+| `BT_NAME` | Bluetooth name of the Pi; change it with `sudo system/names.sh "New name"` |
+| `CARLINKIT` | `usb` with the dongle, `none` without (Bluetooth bridge only) |
+| `HOME_SSID` | your home Wi-Fi: the Pi returns to it when the bike is not there |
+| `BIKE_ADDR` | Bluetooth address of the bike, if its Bluetooth name does not start with `DUCATI` |
+| `BIKE_GRACE` | seconds without the bike before returning to the home Wi-Fi (default 45) |
+| `BT_QUIET_AFTER` | seconds after power-on during which the Pi is visible to new Bluetooth devices, once it knows one (default 120; `0` = always visible). See [Pairing](#pairing) |
+| `HFP_VR` | `0` turns off Siri, from the joystick held down and from the bike's phone button (on when the line is missing). On the ready-made card the line `SIRI=off` or `SIRI=on` in `mtspi.txt` sets it for you |
+| `HFP_VR_CALL` | how Siri is shown to the bike: `auto` (default) as a call when the bike does not declare voice recognition, `1` always as a call, `0` never |
+| `SIRI_WAIT_MIC` | `1` starts Siri only when the helmet microphone is open, instead of at once (bench only so far) |
+| `MIRROR_RECOVERY` | `0` switches off the recovery steps (new tries, Bluetooth reconnection, restart of the Pi as a last resort) |
+
+The icon inside CarPlay is a plain red square with the letter M, named MTS. To use your own picture and name,
+choose them in MTS Pi Installer, or set `CARPLAY_ICON` and `CARPLAY_NAME` in `mtspi.txt`; on a manual installation,
+save the picture as `/var/lib/mtspi/oem_icon.png` (256×256 PNG). The iPhone reads the icon when CarPlay is paired:
+to change it later, forget the car on the iPhone (Settings › General › CarPlay), unplug the dongle and plug it back
+in, and pair again.
+
+Logs: `journalctl -u mtspi-bridge -u mtspi-hfp -u mtspi-wifi-mode`, plus one folder per run in `/var/lib/mtspi/`
+(the last 20 are kept). On the ready-made card the logs are in memory and are gone at power-off (the last two
+runs, in `/var/lib/mtspi-logs/`); with `LOGS=card` in `mtspi.txt` they are kept on a partition of their own, in
+`/log/mtspi/` (the last 20 runs) and in the system journal. `mtspi-protect status` shows how the card is mounted
+and how much has been written to each partition since power-on.
 
 ## What works
 
@@ -483,35 +645,6 @@ Notes for anyone building something similar. Each of these cost an evening or mo
   computer: a script started from `cmdline.txt` copied the logs there, and that is how the two problems above
   were found without a screen, a keyboard or a network.
 
-## Settings
-
-Most settings are on the dashboard. The rest live in `/etc/default/mtspi` (one `NAME=value` per line); after a
-change: `sudo systemctl restart mtspi-bridge mtspi-hfp`.
-
-| Setting | Meaning |
-|---|---|
-| `BT_NAME` | Bluetooth name of the Pi; change it with `sudo system/names.sh "New name"` |
-| `CARLINKIT` | `usb` with the dongle, `none` without (Bluetooth bridge only) |
-| `HOME_SSID` | your home Wi-Fi: the Pi returns to it when the bike is not there |
-| `BIKE_ADDR` | Bluetooth address of the bike, if its Bluetooth name does not start with `DUCATI` |
-| `BIKE_GRACE` | seconds without the bike before returning to the home Wi-Fi (default 45) |
-| `BT_QUIET_AFTER` | seconds after power-on during which the Pi is visible to new Bluetooth devices, once it knows one (default 120; `0` = always visible). See [Pairing](#pairing) |
-| `HFP_VR` | `0` turns off Siri, from the joystick held down and from the bike's phone button (on when the line is missing). On the ready-made card the line `SIRI=off` or `SIRI=on` in `mtspi.txt` sets it for you |
-| `HFP_VR_CALL` | how Siri is shown to the bike: `auto` (default) as a call when the bike does not declare voice recognition, `1` always as a call, `0` never |
-| `SIRI_WAIT_MIC` | `1` starts Siri only when the helmet microphone is open, instead of at once (bench only so far) |
-| `MIRROR_RECOVERY` | `0` switches off the recovery steps (new tries, Bluetooth reconnection, restart of the Pi as a last resort) |
-
-The icon inside CarPlay is a plain red square with the letter M. To use your own picture, save it as
-`/var/lib/mtspi/oem_icon.png` (256×256 PNG). The iPhone reads the icon when CarPlay is paired: to change it
-later, forget the car on the iPhone (Settings › General › CarPlay), unplug the dongle and plug it back in, and
-pair again.
-
-Logs: `journalctl -u mtspi-bridge -u mtspi-hfp -u mtspi-wifi-mode`, plus one folder per run in `/var/lib/mtspi/`
-(the last 20 are kept). On the ready-made card the logs are in memory and are gone at power-off (the last two
-runs, in `/var/lib/mtspi-logs/`); with `LOGS=card` in `mtspi.txt` they are kept on a partition of their own, in
-`/log/mtspi/` (the last 20 runs) and in the system journal. `mtspi-protect status` shows how the card is mounted
-and how much has been written to each partition since power-on.
-
 ## Known limits
 
 - All the iPhone's sound goes through CarPlay: if CarPlay stops, there is no music and there are no calls until
@@ -519,7 +652,8 @@ and how much has been written to each partition since power-on.
 - The Pi's radio chip (Bluetooth and Wi-Fi together) gave way twice in one ride (21 Nov 2026), and both times
   it took key off and on. The bench then found the cause, an open voice link on the chip's usual serial port, and
   with Bluetooth on the Pi's other serial port the fault did not come back in 4,165 openings (see
-  [Things we learned](#things-we-learned)). That has not been on the bike yet. What still breaks the line on the
+  [Things we learned](#things-we-learned)). On the bike, though, that port made the music skip after key-on, so the
+  image keeps the usual port (see [Status](#status)). What still breaks the line on the
   bench is busy Bluetooth tethering together with a call, music and the map: a tool of ours, a normal card has
   none. The Pi now notices: when the Bluetooth radio no
   longer answers, stays off after an error, or carries a voice link nobody opened, it restarts itself (about a
@@ -538,6 +672,17 @@ and how much has been written to each partition since power-on.
   bike yet.
 - If the iPhone is still in the bike's list of devices, at key-on the bike may connect to it instead of the Pi:
   disconnect it in the bike's Bluetooth menu (see [Pairing](#pairing)).
+- In the first minute or two after key-on the Bluetooth link to the bike can drop once. It comes back by itself,
+  after a few seconds to about a minute and a half; if the music does not come back, turn the key off and on.
+- In town, with many Bluetooth devices around, the music can have short pauses.
+- Some iPhones do not connect to the Pi by themselves at key-on: on the iPhone, Settings › Bluetooth, tap
+  **MTS Pi**.
+- CarPlay can stay on "Connecting" for more than a minute or two: key off and on brings it back.
+- A helmet switched off and on while riding may get the voice back but not the music: key off and on brings it
+  back (see [Things we learned](#things-we-learned)).
+- The helmet must be paired with the bike as the rider's headset: a helmet paired only as the passenger's, or only
+  for music, gets the music but not the calls. And the iPhone's Call Audio Routing must be on Automatic (see
+  [Two settings not to get wrong](#two-settings-not-to-get-wrong)).
 - Siri from the helmet (joystick held down) worked on the bike on 21 Nov 2026, shown to the bike as a call: the
   dashboard shows a call in progress while Siri listens, and the helmet is connected about three seconds after
   the joystick, with a tone from the bike. Words spoken before the tone are lost. It is on since
@@ -550,7 +695,7 @@ and how much has been written to each partition since power-on.
   the joystick held up. Leaving Ducati Connect with the joystick held left also takes CarPlay one step back.
 - The socket in the tank compartment stays on for a few seconds after key-off and then cuts the power: the Pi is
   switched off abruptly every time. The ready-made card is protected against that (see
-  [Install](#install)); tried on the bench, not yet over weeks of riding. A manual installation is not: keep a
+  [The card is protected against power cuts](#the-card-is-protected-against-power-cuts)); tried on the bench, not yet over weeks of riding. A manual installation is not: keep a
   copy of that card once it works.
 - Rarely, the Pi can stay stuck after restarting itself: red light steady, green light off, nothing on the
   dashboard. On our bench this happened only when a restart was forced while the SD card was busy, most easily
@@ -580,12 +725,12 @@ wrong or missing, then the rest.
 | | What | Why |
 |---|---|---|
 | 1 | **Steady on the bike**: find why the link to the dashboard dropped once, come back from a drop in seconds without the key, keep the bike from picking the iPhone at key-on | the first evening on the bike worked, with one drop |
-| 2 | **Siri on the bike**: it works, shown to the bike as a call; next, more rides with it, then on in the card image | hands stay on the bars |
+| 2 | **Siri on the bike**: it works, shown to the bike as a call, and is on in the card image since beta8; next, more rides with it | hands stay on the bars |
 | 3 | **The new joystick moves on the bike** (one row at a time in lists, the wheel on left and right) | tried on the bench only |
 | 4 | **Status light**: the Pi's LED tells you when it is ready to pair and when something is wrong | the ready-made card has no screen to look at |
 | 5 | **SD card protection**: done, the ready-made card protects itself at its first start; next, weeks of riding | the bike cuts the power without warning |
 | 6 | **Leaner system**: a first step is in the card image since 18 Nov 2026 (services a Pi on a bike never uses are off, no graphics and no sound card, the first-start setup of Raspberry Pi OS switches itself off after the first start). Next: the time the program itself takes to load | faster start, less power, less heat |
-| 7 | **Updates** without writing the card again: done (a file copied to the card, see [Install](#install)), tried on a real card on 23 Nov 2026; and an **installer** for Mac that downloads the image, writes the card and asks for the settings: written, being tried, not in this repository yet; Windows next | no new pairing at every update; no card-writing program to learn |
+| 7 | **Updates** without writing the card again: done (a file copied to the card, see [Updating without writing the card again](#updating-without-writing-the-card-again)), tried on a real card on 23 Nov 2026; and **MTS Pi Installer** for Mac and Windows, which downloads the image, writes the card and asks for the settings: released with beta8 (see [Install](#install)), the Windows version tried less than the Mac one | no new pairing at every update; no card-writing program to learn |
 | 8 | **Automatic recovery** after a radio error or a failed Wi-Fi join: a first version is in the card image; next, see it work on the bike | it took key off and on, three times in one ride |
 | 9 | Incoming calls and the caller's name checked on the bike, the name under the CarPlay icon, the card's time zone (today the logs are on London time) | details |
 
@@ -624,6 +769,7 @@ wrong or missing, then the rest.
 ```
 install.sh        installs MTS Pi on a Raspberry Pi OS that is already running
 image/build.sh    builds the ready-to-flash card image (run by the GitHub workflow)
+installer/        MTS Pi Installer for Mac and Windows: downloads the card image, writes the card, fills in mtspi.txt
 mtspi/            the program (Python)
   bridge.py         CarPlay ↔ dashboard: video, keys, audio routing, calls
   carlinkit*.py     Carlinkit dongle protocol and USB transport

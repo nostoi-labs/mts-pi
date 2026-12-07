@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MTS Pi Installer</title>
+<style>
+/* A job sheet from the workshop: four operations in order down the left margin, and the card itself drawn under them,
+   its label filled in as the choices are made and its body filling up while it is written.
+   Type: DIN, the lettering of road signs and instrument panels, ships with macOS (DIN Condensed) and Windows
+   (Bahnschrift), so nothing is downloaded. Colour: aviator grey; amber only where something is erased or goes wrong,
+   the green of the neutral lamp only for what is done. */
+:root {
+  --paper: #E9ECEB; --sheet: #F8F9F8; --ink: #17201E; --soft: #55615E; --rule: #C3CAC7; --well: #DFE4E2;
+  --amber: #B36A00; --amber-wash: #FFF1D6; --lamp: #1F7A4D; --lamp-wash: #DDF1E6; --act: #17201E; --act-ink: #F8F9F8;
+  --display: "DIN Condensed", "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
+  --text: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
+  --paper: #1A1E1F; --sheet: #23282A; --ink: #E8ECEA; --soft: #9BA6A3; --rule: #3B4346; --well: #2C3235;
+  --amber: #F0A732; --amber-wash: #3A2C12; --lamp: #58C48D; --lamp-wash: #18342A; --act: #E8ECEA; --act-ink: #17201E;
+  color-scheme: dark; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 15px/1.45 var(--text); -webkit-user-select: none; user-select: none;
+  display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.top { display: flex; align-items: baseline; justify-content: space-between; padding: 14px 24px 10px; border-bottom: 2px solid var(--ink); }
+.top h1 { font: 700 26px/1 var(--display); letter-spacing: .02em; margin: 0; }
+.lang button { background: none; border: 0; padding: 2px 6px; color: var(--soft); cursor: pointer; border-radius: 3px; }
+.lang button[aria-pressed="true"] { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+
+.body { display: grid; grid-template-columns: 232px 1fr; min-height: 0; }
+.rail { border-right: 1px solid var(--rule); padding: 20px 0 16px; display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.ops { list-style: none; margin: 0; padding: 0; counter-reset: op; }
+.ops li { counter-increment: op; }
+.ops button { width: 100%; text-align: left; background: none; border: 0; padding: 7px 16px 7px 24px; display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: baseline; cursor: default; color: var(--soft); }
+.ops button > span { min-width: 0; }
+.ops button::before { content: counter(op); font: 700 22px/1 var(--display); }
+.ops li.done button { cursor: pointer; color: var(--ink); }
+.ops li.done button::before { content: "\2713"; color: var(--lamp); font: 700 17px/1 var(--text); }
+.ops li.now button { color: var(--ink); font-weight: 600; box-shadow: inset 4px 0 0 var(--ink); }
+.ops small { display: block; font-weight: 400; color: var(--soft); font-size: 12.5px; min-height: 1.3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.cardfig { align-self: end; padding: 0 24px; }
+.cardfig svg { display: block; width: 132px; height: auto; margin: 0 auto; }
+.cardfig .body-shape { fill: var(--well); stroke: var(--ink); stroke-width: 2; }
+.cardfig .fill { fill: var(--ink); opacity: .22; }
+.cardfig .label { fill: var(--sheet); stroke: var(--rule); }
+.cardfig text { font: 600 11px var(--text); fill: var(--ink); }
+.cardfig text.big { font: 700 21px var(--display); letter-spacing: .02em; }
+.cardfig text.faint { fill: var(--soft); font-weight: 400; }
+.cardfig .contacts rect { fill: var(--amber); opacity: .55; }
+.cardfig .stamp { opacity: 0; transform-origin: 66px 120px; }
+.cardfig.ready .stamp { opacity: 1; animation: stamp .35s cubic-bezier(.2, 1.4, .4, 1); }
+.cardfig.ready .fill { fill: var(--lamp); opacity: .28; }
+@keyframes stamp { from { transform: scale(1.9); opacity: 0; } }
+
+.main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.panels { min-height: 0; overflow: hidden; }
+.panel { padding: 22px 32px 16px; overflow-y: auto; height: 100%; }
+.panel[hidden] { display: none; }
+[hidden] { display: none !important; }      /* a class that sets display (the crop square) must not undo "hidden" */
+.panel h2 { font: 700 40px/1 var(--display); letter-spacing: .01em; margin: 0 0 6px; }
+.panel > p.lead { margin: 0 0 18px; color: var(--soft); max-width: 58ch; }
+.foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 32px 16px; border-top: 1px solid var(--rule); }
+.foot .note { color: var(--soft); font-size: 13px; }
+.btn { border: 1.5px solid var(--ink); background: none; padding: 8px 18px; border-radius: 4px; cursor: pointer; min-width: 104px; }
+.btn.go { background: var(--act); color: var(--act-ink); font-weight: 600; }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn.plain { border-color: transparent; text-decoration: underline; text-underline-offset: 4px; min-width: 0; padding: 8px 4px; }
+
+.choice { display: grid; gap: 10px; }
+.opt { display: grid; grid-template-columns: 22px 1fr auto; gap: 4px 12px; align-items: start; padding: 13px 16px; background: var(--sheet); border: 1.5px solid var(--rule); border-radius: 6px; cursor: pointer; }
+.opt input { margin: 3px 0 0; accent-color: var(--ink); width: 16px; height: 16px; }
+.opt:has(input:checked) { border-color: var(--ink); }
+.opt b { font-weight: 600; }
+.opt span.sub { grid-column: 2 / 4; color: var(--soft); font-size: 13.5px; }
+.opt .size { font: 700 22px/1 var(--display); }
+.erase { color: var(--amber); }
+.empty { padding: 26px 20px; border: 1.5px dashed var(--rule); border-radius: 6px; color: var(--soft); }
+details.others { margin-top: 14px; color: var(--soft); font-size: 13.5px; }
+details.others summary { cursor: pointer; }
+details.others ul { margin: 6px 0 0; padding-left: 18px; }
+
+.form { display: grid; gap: 0; max-width: 560px; }
+.group { padding: 13px 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: 170px 1fr; gap: 6px 16px; align-items: center; }
+.group:first-child { border-top: 0; padding-top: 0; }
+.group > label, .group > .lab { font-weight: 600; align-self: start; padding-top: 6px; }
+.group .fields { display: grid; gap: 8px; }
+.group .hint { color: var(--soft); font-size: 13px; margin: 0; -webkit-user-select: text; user-select: text; }
+.group .err { color: var(--amber); font-size: 13px; margin: 0; }
+input[type=text], input[type=password], textarea { width: 100%; padding: 7px 9px; background: var(--sheet); border: 1.5px solid var(--rule); border-radius: 4px; -webkit-user-select: text; user-select: text; }
+input.short { width: 76px; text-transform: uppercase; }
+input.bad { border-color: var(--amber); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.switch { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; }
+.switch input { accent-color: var(--ink); width: 17px; height: 17px; margin: 0; }
+.iconpick { display: flex; gap: 12px; align-items: center; }
+.crop { display: flex; gap: 16px; align-items: center; margin: 10px 0 2px; }
+.crop canvas { width: 112px; height: 112px; border-radius: 24px; background: var(--well); border: 1px solid var(--rule); cursor: grab; touch-action: none; flex: none; }
+.crop canvas.moving { cursor: grabbing; }
+.cropside { display: grid; gap: 4px; max-width: 300px; }
+.cropside input[type=range] { width: 220px; accent-color: var(--ink); }
+.iconpick .thumb { width: 44px; height: 44px; border-radius: 10px; background: var(--well); border: 1px solid var(--rule); object-fit: cover; display: block; }
+
+table.sum { border-collapse: collapse; width: 100%; max-width: 560px; margin-bottom: 16px; }
+table.sum th { text-align: left; font-weight: 400; color: var(--soft); width: 150px; vertical-align: top; padding: 7px 0; border-top: 1px solid var(--rule); }
+table.sum td { padding: 7px 0; border-top: 1px solid var(--rule); -webkit-user-select: text; user-select: text; }
+table.sum tr:first-child > * { border-top: 0; }
+.warn { background: var(--amber-wash); border-left: 4px solid var(--amber); padding: 11px 14px; border-radius: 0 6px 6px 0; max-width: 560px; }
+.warn label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.warn input { accent-color: var(--amber); width: 17px; height: 17px; margin: 2px 0 0; flex: none; }
+
+.stages { list-style: none; margin: 6px 0 0; padding: 0; max-width: 560px; }
+.stages li { display: grid; grid-template-columns: 26px 1fr 56px; align-items: center; padding: 9px 0; border-top: 1px solid var(--rule); color: var(--soft); }
+.stages li:first-child { border-top: 0; }
+.stages li.now { color: var(--ink); font-weight: 600; }
+.stages li.done { color: var(--ink); }
+.stages li::before { content: "\00B7"; }
+.stages li.done::before { content: "\2713"; color: var(--lamp); font-weight: 700; }
+.stages li.now::before { content: "\25B8"; }
+.stages .pct { text-align: right; font-variant-numeric: tabular-nums; }
+.meter { grid-column: 2 / 4; height: 6px; background: var(--well); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.meter i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .3s linear; }
+.done-box { background: var(--lamp-wash); border-left: 4px solid var(--lamp); padding: 12px 14px; border-radius: 0 6px 6px 0; max-width: 560px; margin-bottom: 16px; }
+ol.next { max-width: 56ch; padding-left: 20px; margin: 0; display: grid; gap: 7px; }
+.problem { -webkit-user-select: text; user-select: text; }
+a { color: inherit; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>MTS Pi Installer</h1>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="en">English</button><button type="button" data-lang="it">Italiano</button>
+  </div>
+</header>
+<div class="body">
+  <nav class="rail" aria-label="Steps">
+    <ol class="ops" id="ops">
+      <li data-step="image"><button type="button"><span><span data-t="op_image"></span><small id="s-image"></small></span></button></li>
+      <li data-step="card"><button type="button"><span><span data-t="op_card"></span><small id="s-card"></small></span></button></li>
+      <li data-step="settings"><button type="button"><span><span data-t="op_settings"></span><small id="s-settings"></small></span></button></li>
+      <li data-step="write"><button type="button"><span><span data-t="op_write"></span><small id="s-write"></small></span></button></li>
+    </ol>
+    <div class="cardfig" id="cardfig" aria-hidden="true">
+      <svg viewBox="0 0 132 176">
+        <defs><clipPath id="shape"><path d="M10 2h82l12 12v14l8 8v20l-6 6v104a8 8 0 0 1-8 8H18a8 8 0 0 1-8-8z"/></clipPath></defs>
+        <path class="body-shape" d="M10 2h82l12 12v14l8 8v20l-6 6v104a8 8 0 0 1-8 8H18a8 8 0 0 1-8-8z"/>
+        <g class="contacts"><rect x="18" y="8" width="7" height="16" rx="1"/><rect x="29" y="8" width="7" height="16" rx="1"/><rect x="40" y="8" width="7" height="16" rx="1"/><rect x="51" y="8" width="7" height="16" rx="1"/><rect x="62" y="8" width="7" height="16" rx="1"/><rect x="73" y="8" width="7" height="16" rx="1"/><rect x="84" y="10" width="7" height="14" rx="1"/></g>
+        <rect class="label" x="20" y="66" width="76" height="92" rx="3"/>
+        <rect class="fill" id="fill" x="0" y="176" width="132" height="0" clip-path="url(#shape)"/>
+        <text class="big" x="28" y="90" id="l-version">MTS Pi</text>
+        <text x="28" y="108" id="l-size" class="faint"></text>
+        <text x="28" y="124" id="l-a" class="faint"></text>
+        <text x="28" y="139" id="l-b" class="faint"></text>
+        <image id="l-icon" x="70" y="126" width="20" height="20" href=""/>
+        <g class="stamp"><circle cx="66" cy="120" r="26" fill="var(--lamp)"/><path d="M53 121l9 9 17-19" fill="none" stroke="var(--sheet)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
+      </svg>
+    </div>
+  </nav>
+  <div class="main">
+    <div class="panels">
+      <section class="panel" id="p-image">
+        <h2 data-t="h_image"></h2><p class="lead" data-t="lead_image"></p>
+        <div class="choice" id="image-choice">
+          <label class="opt"><input type="radio" name="img" value="latest" checked><b id="latest-title" data-t="latest_looking"></b><span class="size" id="latest-size"></span><span class="sub" id="latest-sub"></span></label>
+          <label class="opt"><input type="radio" name="img" value="file"><b data-t="file_title"></b><span></span><span class="sub"><span id="file-name" data-t="file_none"></span> <button type="button" class="btn plain" id="pick-file" data-t="file_pick"></button></span></label>
+        </div>
+      </section>
+      <section class="panel" id="p-card" hidden>
+        <h2 data-t="h_card"></h2><p class="lead" data-t="lead_card"></p>
+        <div class="choice" id="cards"></div>
+        <details class="others" id="others" hidden><summary id="others-sum"></summary><ul id="others-list"></ul></details>
+      </section>
+      <section class="panel" id="p-settings" hidden>
+        <h2 data-t="h_settings"></h2><p class="lead" data-t="lead_settings"></p>
+        <div class="form">
+          <div class="group"><label for="f-country" data-t="f_country"></label><div class="fields"><div class="row"><input id="f-country" class="short" type="text" maxlength="2" data-key="WIFI_COUNTRY" autocomplete="off"><p class="hint" data-t="f_country_hint"></p></div><p class="err" data-err="WIFI_COUNTRY"></p></div></div>
+          <div class="group"><span class="lab" data-t="f_siri"></span><div class="fields"><label class="switch"><input type="checkbox" id="f-siri" checked><span data-t="f_siri_on"></span></label><p class="hint" data-t="f_siri_hint"></p></div></div>
+          <div class="group"><label for="f-name" data-t="f_icon"></label><div class="fields"><div class="iconpick"><img class="thumb" id="icon-thumb" alt=""><input id="f-name" type="text" maxlength="12" style="width:150px" data-key="CARPLAY_NAME" placeholder="MTS"><button type="button" class="btn plain" id="pick-icon" data-t="f_icon_pick"></button><input type="file" id="icon-file" accept="image/*" hidden></div><div class="crop" id="crop" hidden><canvas id="crop-view" width="256" height="256" tabindex="0"></canvas><div class="cropside"><label for="crop-zoom" data-t="crop_zoom"></label><input type="range" id="crop-zoom" min="100" max="400" value="100"><p class="hint" data-t="crop_hint"></p></div></div><p class="hint" data-t="f_icon_hint"></p><p class="err" data-err="CARPLAY_NAME"></p></div></div>
+          <div class="group"><label for="f-ssid" data-t="f_wifi"></label><div class="fields"><input id="f-ssid" type="text" data-key="WIFI_NAME" data-ph="f_wifi_name" autocomplete="off"><input id="f-psk" type="password" data-key="WIFI_PASSWORD" data-ph="f_wifi_pass" autocomplete="off"><p class="hint" data-t="f_wifi_hint"></p><p class="err" data-err="WIFI_NAME"></p><p class="err" data-err="WIFI_PASSWORD"></p></div></div>
+          <div class="group"><span class="lab" data-t="f_more"></span><div class="fields"><label class="switch"><input type="checkbox" id="f-logs"><span data-t="f_logs"></span></label><input type="text" data-key="SSH_KEY" data-ph="f_ssh" autocomplete="off"><p class="hint" data-t="f_ssh_hint"></p><p class="err" data-err="SSH_KEY"></p></div></div>
+        </div>
+      </section>
+      <section class="panel" id="p-write" hidden>
+        <h2 data-t="h_write"></h2><p class="lead" data-t="lead_write"></p>
+        <table class="sum"><tr><th data-t="sum_image"></th><td id="sum-image"></td></tr><tr><th data-t="sum_card"></th><td id="sum-card"></td></tr><tr><th data-t="sum_settings"></th><td id="sum-settings"></td></tr><tr><th data-t="sum_after"></th><td><label class="switch"><input type="checkbox" id="f-eject" checked><span data-t="sum_eject"></span></label></td></tr></table><p class="hint" id="sum-ask"></p>
+        <div class="warn"><label><input type="checkbox" id="agree"><span id="agree-text"></span></label></div>
+      </section>
+      <section class="panel" id="p-run" hidden>
+        <h2 data-t="h_run"></h2><p class="lead" data-t="lead_run"></p>
+        <ul class="stages" id="stages"></ul>
+      </section>
+      <section class="panel" id="p-done" hidden>
+        <h2 data-t="h_done"></h2>
+        <div class="done-box" id="done-text"></div>
+        <ol class="next"><li data-t="next_1"></li><li data-t="next_2"></li><li><span data-t="next_3"></span> <a href="#" id="readme" data-t="next_link"></a></li></ol>
+      </section>
+      <section class="panel" id="p-error" hidden>
+        <h2 data-t="h_error"></h2>
+        <div class="warn problem" id="error-text"></div>
+        <p class="lead" style="margin-top:14px" data-t="error_after"></p>
+      </section>
+    </div>
+    <footer class="foot">
+      <button type="button" class="btn" id="back" data-t="back"></button>
+      <span class="note" id="note"></span>
+      <button type="button" class="btn go" id="next"></button>
+    </footer>
+  </div>
+</div>
+<script>
+const T = {
+en: { op_image: "Version", op_card: "Card", op_settings: "Settings", op_write: "Write",
+  h_image: "Which version", lead_image: "The ready-made card for the Raspberry Pi 3 A+. The newest one is downloaded for you and checked before it is used.",
+  latest_looking: "Looking for the newest version…", latest_none: "The newest version could not be found", latest_retry: "Check the connection, or use a file you already have.",
+  latest_is: v => `MTS Pi ${v}, the newest`, latest_sub: (d, mb) => `Published on ${d}. A download of ${mb} MB, kept for the next card.`,
+  file_title: "A file I already downloaded", file_none: "No file chosen.", file_pick: "Choose the file",
+  h_card: "Which card", lead_card: "Put the microSD card in the reader. Only memory cards and USB sticks are listed: the disks of this computer never are.",
+  card_empty: "No card found yet. Put it in the reader: it shows up here by itself.", card_title: gb => `Memory card, ${Math.round(gb)} GB`, card_reader: n => `The computer calls it ${n}.`, card_holds: v => `On it now: ${v}.`, card_blank: "Nothing readable on it now.",
+  card_erased: "Everything on it will be erased.", card_lost: "The card you chose is no longer there. Choose again.", others: n => `${n} other disk${n == 1 ? "" : "s"} not offered`,
+  h_settings: "Settings for this card", lead_settings: "All of them can be left as they are, and changed later in the file mtspi.txt on the card.",
+  f_country: "Country", f_country_hint: "Two letters (IT, DE, FR, GB, US). It sets which Wi-Fi channels the Pi may use.",
+  f_siri: "Siri", f_siri_on: "Siri from the helmet", siri_is_on: "Siri on", siri_is_off: "Siri off", f_siri_hint: "In CarPlay, hold the joystick down for one second, wait for the tone, speak.",
+  crop_zoom: "Size", crop_hint: "Drag the picture to put it where you want it. This square is what CarPlay shows.",
+  ask_mac: "When the writing starts the Mac asks for your password, in a window of its own named \u201cauthopen\u201d: that is macOS opening the card.",
+  ask_win: "When the writing starts Windows asks whether to allow this app to make changes: answer Yes. It says \u201cunknown publisher\u201d because the program is not signed yet.",
+  f_icon: "Icon in CarPlay", f_icon_pick: "Choose a picture", f_icon_hint: "The icon that brings you back from CarPlay to the Pi's own page, and the name under it.",
+  f_wifi: "Home Wi-Fi", f_wifi_name: "Network name", f_wifi_pass: "Password", f_wifi_hint: "Optional. Away from the bike the Pi joins it, so you can reach it from this computer. The password is deleted from the card after the first start.",
+  f_more: "For the curious", f_logs: "Keep the logs on the card", f_ssh: "SSH public key (ssh-ed25519 …)", f_ssh_hint: "With a key the Pi accepts remote login as user mtspi.",
+  h_write: "Ready to write", lead_write: "Check what is about to happen. It takes about ten minutes, most of it writing the card.",
+  sum_image: "Version", sum_card: "Card", sum_settings: "Settings", sum_after: "At the end", sum_eject: "Eject the card, so it can be taken out",
+  sum_none: "None: the card's own defaults", sum_file: n => `From the file ${n}`, sum_latest: v => `MTS Pi ${v}, downloaded now`,
+  agree: (n, gb) => `Erase the ${Math.round(gb)} GB memory card (${n}) and write MTS Pi on it.`,
+  h_run: "Writing the card", lead_run: "Leave the card in the reader until this is over.",
+  st_download: "Downloading the version", st_check: "Checking the download", st_write: "Writing the card", st_verify: "Reading the card back", st_settings: "Filling in the settings",
+  h_done: "The card is written", done_ejected: (v, s) => `${v} is on the card: ${s} GB written and read back without one difference. The card was ejected: take it out.`,
+  done_mounted: (v, s) => `${v} is on the card: ${s} GB written and read back without one difference. The card is still mounted on this computer.`,
+  done_stuck: (v, s) => `${v} is on the card: ${s} GB written and read back without one difference. The card could not be ejected: eject it from the Finder before taking it out.`,
+  next_1: "Put the card in the Pi and plug the Carlinkit into its USB port.", next_2: "The first start takes about two minutes: the Pi sets itself up and restarts once.",
+  next_3: "Then pair it with the bike and with the iPhone:", next_link: "the Pairing section of the guide",
+  h_error: "The card was not written", h_almost: "Written; the settings are left to do", almost_msg: "The card is written and was read back without one difference, but this computer does not show its settings partition (it does not while its screen is locked, for instance). Take the card out and put it back: the settings are then filled in without writing it again.", almost_after: "Nothing went wrong with the card. When it is back in the reader (and the screen is not locked), finish here.", finish: "The card is back in: finish", error_after: "Go back, fix what it says, and write again. If the writing had already started, the card must be written again before it is used.",
+  back: "Back", cont: "Continue", write: "Write the card", again: "Write another card", quit: "Quit", retry: "Back to the summary",
+  need_image: "Choose a file, or wait for the newest version.", need_card: "Choose a card.", need_agree: "Tick the box to go on.", check_fields: "Some settings need another look." },
+it: { op_image: "Versione", op_card: "Scheda", op_settings: "Impostazioni", op_write: "Scrittura",
+  h_image: "Quale versione", lead_image: "La scheda pronta per il Raspberry Pi 3 A+. L'ultima viene scaricata da qui e controllata prima di usarla.",
+  latest_looking: "Cerco l'ultima versione…", latest_none: "Non trovo l'ultima versione", latest_retry: "Controlla la connessione, oppure usa un file che hai già.",
+  latest_is: v => `MTS Pi ${v}, l'ultima`, latest_sub: (d, mb) => `Pubblicata il ${d}. Si scaricano ${mb} MB, che restano per la prossima scheda.`,
+  file_title: "Un file che ho già scaricato", file_none: "Nessun file scelto.", file_pick: "Scegli il file",
+  h_card: "Quale scheda", lead_card: "Metti la microSD nel lettore. Qui compaiono solo schede di memoria e chiavette USB: i dischi di questo computer mai.",
+  card_empty: "Ancora nessuna scheda. Mettila nel lettore: compare qui da sola.", card_title: gb => `Scheda di memoria, ${Math.round(gb)} GB`, card_reader: n => `Il computer la chiama ${n}.`, card_holds: v => `Adesso contiene: ${v}.`, card_blank: "Adesso non contiene niente di leggibile.",
+  card_erased: "Tutto quello che c'è sopra verrà cancellato.", card_lost: "La scheda che avevi scelto non c'\u00e8 pi\u00f9. Scegli di nuovo.", others: n => `${n} ${n == 1 ? "altro disco non proposto" : "altri dischi non proposti"}`,
+  h_settings: "Impostazioni della scheda", lead_settings: "Si possono lasciare tutte come sono, e cambiare dopo nel file mtspi.txt sulla scheda.",
+  f_country: "Paese", f_country_hint: "Due lettere (IT, DE, FR, GB, US). Decide quali canali Wi-Fi può usare il Pi.",
+  f_siri: "Siri", f_siri_on: "Siri dal casco", siri_is_on: "Siri accesa", siri_is_off: "Siri spenta", f_siri_hint: "In CarPlay tieni giù il joystick un secondo, aspetta il suono, parla.",
+  crop_zoom: "Grandezza", crop_hint: "Trascina l'immagine per metterla dove vuoi. Questo quadrato \u00e8 quello che mostra CarPlay.",
+  ask_mac: "Quando parte la scrittura il Mac chiede la tua password, in una sua finestra che si chiama \u201cauthopen\u201d: \u00e8 macOS che apre la scheda.",
+  ask_win: "Quando parte la scrittura Windows chiede se consentire a questa app di apportare modifiche: rispondi S\u00ec. Dice \u201cautore sconosciuto\u201d perch\u00e9 il programma non \u00e8 ancora firmato.",
+  f_icon: "Icona in CarPlay", f_icon_pick: "Scegli un'immagine", f_icon_hint: "L'icona che da CarPlay riporta alla pagina del Pi, e il nome scritto sotto.",
+  f_wifi: "Wi-Fi di casa", f_wifi_name: "Nome della rete", f_wifi_pass: "Password", f_wifi_hint: "Facoltativo. Lontano dalla moto il Pi ci si collega, e lo raggiungi da questo computer. La password viene cancellata dalla scheda dopo il primo avvio.",
+  f_more: "Per i curiosi", f_logs: "Tieni i registri sulla scheda", f_ssh: "Chiave pubblica SSH (ssh-ed25519 …)", f_ssh_hint: "Con una chiave il Pi accetta l'accesso da remoto come utente mtspi.",
+  h_write: "Pronto a scrivere", lead_write: "Controlla cosa sta per succedere. Ci vogliono una decina di minuti, quasi tutti per scrivere la scheda.",
+  sum_image: "Versione", sum_card: "Scheda", sum_settings: "Impostazioni", sum_after: "Alla fine", sum_eject: "Espelli la scheda, così si può togliere",
+  sum_none: "Nessuna: quelle di serie della scheda", sum_file: n => `Dal file ${n}`, sum_latest: v => `MTS Pi ${v}, scaricata adesso`,
+  agree: (n, gb) => `Cancella la scheda di memoria da ${Math.round(gb)} GB (${n}) e scrivici MTS Pi.`,
+  h_run: "Scrivo la scheda", lead_run: "Lascia la scheda nel lettore finché non ha finito.",
+  st_download: "Scarico la versione", st_check: "Controllo lo scaricamento", st_write: "Scrivo la scheda", st_verify: "Rileggo la scheda", st_settings: "Compilo le impostazioni",
+  h_done: "La scheda è scritta", done_ejected: (v, s) => `${v} è sulla scheda: ${s} GB scritti e riletti senza una differenza. La scheda è stata espulsa: puoi toglierla.`,
+  done_mounted: (v, s) => `${v} è sulla scheda: ${s} GB scritti e riletti senza una differenza. La scheda è ancora montata su questo computer.`,
+  done_stuck: (v, s) => `${v} \u00e8 sulla scheda: ${s} GB scritti e riletti senza una differenza. Non sono riuscito a espellerla: espellila dal Finder prima di toglierla.`,
+  next_1: "Metti la scheda nel Pi e il Carlinkit nella sua porta USB.", next_2: "Il primo avvio dura circa due minuti: il Pi si prepara e si riavvia una volta.",
+  next_3: "Poi abbinalo alla moto e all'iPhone:", next_link: "la sezione Pairing della guida",
+  h_error: "La scheda non è stata scritta", h_almost: "Scritta; restano le impostazioni", almost_msg: "La scheda \u00e8 scritta ed \u00e8 stata riletta senza una differenza, ma questo computer non mostra la sua parte delle impostazioni (succede, per esempio, se lo schermo \u00e8 bloccato). Togli la scheda e rimettila: le impostazioni vengono compilate senza riscriverla.", almost_after: "Alla scheda non \u00e8 successo niente. Quando \u00e8 di nuovo nel lettore (e lo schermo non \u00e8 bloccato), finisci da qui.", finish: "La scheda \u00e8 di nuovo dentro: finisci", error_after: "Torna indietro, sistema quello che dice, e scrivi di nuovo. Se la scrittura era gi\u00e0 cominciata, la scheda va riscritta prima di usarla.",
+  back: "Indietro", cont: "Avanti", write: "Scrivi la scheda", again: "Scrivi un'altra scheda", quit: "Esci", retry: "Torna al riepilogo",
+  need_image: "Scegli un file, oppure aspetta l'ultima versione.", need_card: "Scegli una scheda.", need_agree: "Spunta la casella per proseguire.", check_fields: "Qualche impostazione va rivista." } };
+
+/* What the program itself says (errors, why a disk is refused, what is wrong with a setting) comes in English.
+   For the page in Italian each of those sentences has its own here: whole sentences first, then the ones that carry
+   a number or a name. A sentence that is not here is shown as it comes. tests/test_installer.py checks the list. */
+const IT_EXACT = {
+  "two letters, like IT or DE": "due lettere, come IT o DE",
+  "a Wi-Fi name is 1 to 32 characters": "il nome di una rete Wi-Fi ha da 1 a 32 caratteri",
+  "a Wi-Fi password is 8 to 63 characters": "la password del Wi-Fi ha da 8 a 63 caratteri",
+  "this is not a public SSH key (it starts with ssh-ed25519 or ssh-rsa)": "questa non \u00e8 una chiave pubblica SSH (comincia con ssh-ed25519 o ssh-rsa)",
+  "on or off": "on oppure off", "card or memory": "card oppure memory",
+  "1 to 12 letters, digits or spaces": "da 1 a 12 lettere, cifre o spazi",
+  "not a setting this program knows": "non \u00e8 un'impostazione che questo programma conosce",
+  "it holds a character that cannot be typed (a new line, a tab)": "contiene un carattere che non si pu\u00f2 scrivere (un a capo, una tabulazione)",
+  "the home Wi-Fi needs both its name and its password": "per il Wi-Fi di casa servono sia il nome sia la password",
+  "the icon must be a PNG picture, smaller than 2 MB": "l'icona deve essere un'immagine PNG, pi\u00f9 piccola di 2 MB",
+  "not a whole disk": "non \u00e8 un disco intero", "a disk image, not a card": "un'immagine disco, non una scheda",
+  "part of this computer's system": "fa parte del sistema di questo computer", "a disk inside this computer": "un disco interno di questo computer",
+  "a fixed disk (hard disk or SSD), not a card": "un disco fisso (hard disk o SSD), non una scheda",
+  "write-protected (the small switch on the side of the card?)": "protetta dalla scrittura (la levetta sul fianco della scheda?)",
+  "too small (8 GB at least)": "troppo piccola (almeno 8 GB)", "too large to be a memory card": "troppo grande per essere una scheda di memoria",
+  "writing a card needs administrator rights": "per scrivere una scheda servono i diritti di amministratore",
+  "the card was not opened (password window closed, or the password was wrong)": "la scheda non \u00e8 stata aperta (finestra della password chiusa, o password sbagliata)",
+  "the card has changed since it was chosen (taken out, or another one put in): nothing was written": "la scheda \u00e8 cambiata da quando l'hai scelta (tolta, o ne \u00e8 stata messa un'altra): non \u00e8 stato scritto niente",
+  "the card stopped accepting data": "la scheda ha smesso di accettare dati", "the image is larger than the card": "l'immagine \u00e8 pi\u00f9 grande della scheda", "the image is empty": "l'immagine \u00e8 vuota",
+  "the card could not be read back to the end": "non sono riuscito a rileggere la scheda fino in fondo",
+  "what is on the card is not what was written: the card (or the reader) is faulty. Try another card.": "quello che c'\u00e8 sulla scheda non \u00e8 quello che \u00e8 stato scritto: la scheda (o il lettore) \u00e8 difettosa. Prova con un'altra scheda.",
+  "the card that was written is not in the reader: put it in and try again": "la scheda che \u00e8 stata scritta non \u00e8 nel lettore: mettila e riprova",
+  "no card image found among the releases": "nessuna scheda pronta trovata tra le versioni pubblicate",
+  "the downloaded file is damaged (its size or its checksum is wrong): it was deleted, start again": "il file scaricato \u00e8 rovinato (misura o controllo sbagliati): \u00e8 stato cancellato, ricomincia",
+  "the card is no longer the one that was chosen (taken out, or another one put in): nothing was written. Choose the card again.": "la scheda non \u00e8 pi\u00f9 quella che avevi scelto (tolta, o ne \u00e8 stata messa un'altra): non \u00e8 stato scritto niente. Scegli di nuovo la scheda.",
+  "the card is in use and could not be released: close the windows and programs that show it, and try again": "la scheda \u00e8 in uso e non si \u00e8 liberata: chiudi le finestre e i programmi che la mostrano, e riprova",
+  "the card was not opened (permission refused in the Windows window)": "la scheda non \u00e8 stata aperta (permesso negato nella finestra di Windows)",
+  "the part of the program that writes the card did not start": "la parte del programma che scrive la scheda non \u00e8 partita",
+  "the part of the program that writes the card did not answer as expected": "la parte del programma che scrive la scheda non ha risposto come doveva",
+  "the writing of the card stopped without a word: the card may be half written, write it again": "la scrittura della scheda si \u00e8 fermata senza dire niente: la scheda pu\u00f2 essere scritta a met\u00e0, riscrivila",
+  "a card is already being written": "c'\u00e8 gi\u00e0 una scheda in scrittura", "nothing to finish": "non c'\u00e8 niente da finire" };
+const IT_SHAPED = [
+  [/^the card is too small: the image needs ([\d.]+) GB, the card has ([\d.]+) GB$/, m => `la scheda \u00e8 troppo piccola: all'immagine servono ${m[1]} GB, la scheda ne ha ${m[2]}`],
+  [/^the card is in use and could not be released: (.*)$/s, m => `la scheda \u00e8 in uso e non si \u00e8 lasciata liberare: ${m[1]}`],
+  [/^the card could not be opened: (.*)$/s, m => `non sono riuscito ad aprire la scheda: ${m[1]}`],
+  [/^the card could not be written: (.*)$/s, m => `non sono riuscito a scrivere la scheda: ${m[1]}`],
+  [/^not a card image \(the name must end in \.img\.xz or \.img\): (.*)$/s, m => `non \u00e8 una scheda pronta (il nome deve finire in .img.xz o .img): ${m[1]}`],
+  [/^the image file is damaged or incomplete \((.*)\)\. The card was being written: it must be written again, with a good image$/s, m => `il file dell'immagine \u00e8 rovinato o incompleto (${m[1]}). La scheda era in scrittura: va riscritta, con un'immagine buona`],
+  [/^GitHub could not be reached: (.*)$/s, m => `non riesco a raggiungere GitHub: ${m[1]}`],
+  [/^the checksum could not be downloaded: (.*)$/s, m => `non sono riuscito a scaricare il controllo dell'immagine: ${m[1]}`],
+  [/^the download stopped \((.*)\): start again, it goes on from where it was$/s, m => `lo scaricamento si \u00e8 fermato (${m[1]}): ricomincia, riprende da dov'era`],
+  [/^the download stopped at (\d+) %: start again, it goes on from where it was$/, m => `lo scaricamento si \u00e8 fermato al ${m[1]} %: ricomincia, riprende da dov'era`],
+  [/^(\S+) is not written: (.*)$/s, m => `${m[1]} non viene scritta: ${said(m[2], true)}`] ];
+/* said(): a sentence of the program in the page's language, with a capital letter unless it goes inside another. */
+function said(msg, inside) {
+  let out = String(msg || "");
+  if (S.lang == "it") { if (out in IT_EXACT) out = IT_EXACT[out]; else for (const [shape, make] of IT_SHAPED) { const m = out.match(shape); if (m) { out = make(m); break; } } }
+  return inside || !out ? out : out[0].toUpperCase() + out.slice(1);
+}
+
+/* Without the program behind it (opened in a browser while designing) the page talks to this stand-in. */
+const MOCK = { t0: 0,
+  info: async () => ({ version: "0.1", platform: "darwin" }),
+  latest: async () => ({ ok: true, version: "beta8", published: "2026-11-23", size: 766e6, name: "mts-pi-beta8.img.xz" }),
+  cards: async () => [{ device: "disk25", gb: 63.9, name: "MassStorageClass", volumes: ["bootfs"], refused: "", id: "a", token: "t" },
+    { device: "disk6", gb: 4000.8, name: "TDAS", volumes: [], refused: "a fixed disk (hard disk or SSD), not a card" },
+    { device: "disk7", gb: 4000.8, name: "TDAS", volumes: [], refused: "a fixed disk (hard disk or SSD), not a card" }],
+  pick_image: async () => ({ path: "/x/mts-pi-beta8.img.xz", name: "mts-pi-beta8.img.xz", size: 766e6 }),
+  check: async v => ({ errors: v.WIFI_COUNTRY && v.WIFI_COUNTRY.length != 2 ? { WIFI_COUNTRY: "two letters, like IT or DE" } : {} }),
+  start: async () => { MOCK.t0 = Date.now(); return { ok: true }; },
+  progress: async () => { const s = (Date.now() - MOCK.t0) / 1000, at = +(new URLSearchParams(location.search).get("at") || 0) || s;
+    const plan = [["download", 4], ["check", 1], ["write", 8], ["verify", 5], ["settings", 1]]; let t = at;
+    for (const [stage, len] of plan) { if (t < len) return { state: "running", stage, done: t, total: len }; t -= len; }
+    return { state: "done", result: { version: "beta8", image: "mts-pi-beta8.img.xz", bytes: 6.2e9, ejected: true } }; },
+  finish: async () => { MOCK.t0 = Date.now() - 18500; return { ok: true }; }, open: async () => true, quit: async () => true };
+const api = () => (window.pywebview && window.pywebview.api) || MOCK;
+
+const $ = id => document.getElementById(id), STEPS = ["image", "card", "settings", "write"];
+const S = { lang: (navigator.language || "en").startsWith("it") ? "it" : "en", step: "image", latest: null, file: null, cards: [], card: null, icon: null, mode: "steps", job: null };
+const t = (k, ...a) => { const v = (T[S.lang][k] ?? T.en[k]); return typeof v == "function" ? v(...a) : v; };
+
+function paint() {
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang == S.lang));
+  document.querySelectorAll("[data-t]").forEach(e => { if (e.dataset.t) e.textContent = t(e.dataset.t); });
+  document.querySelectorAll("[data-ph]").forEach(e => e.placeholder = t(e.dataset.ph));
+  paintLatest(); paintCards(); paintRail(); paintSummary(); paintFoot(); paintErrors(); if (S.mode == "run") paintRun(S.job || {});
+  if (S.mode == "done") paintDone();
+  if (S.mode == "error") {                          // the language can be changed on this page too
+    $("error-text").textContent = S.canFinish ? t("almost_msg") : said(S.said);
+    document.querySelector("#p-error h2").textContent = t(S.canFinish ? "h_almost" : "h_error");
+    document.querySelector("#p-error p.lead").textContent = t(S.canFinish ? "almost_after" : "error_after");
+  }
+}
+function show(id) { document.querySelectorAll(".panel").forEach(p => p.hidden = p.id != "p-" + id); }
+function go(step) { S.mode = "steps"; S.step = step; show(step); paint(); const p = $("p-" + step); p.scrollTop = 0; }
+
+function paintLatest() {
+  const L = S.latest;
+  if (!L) { $("latest-title").textContent = t("latest_looking"); $("latest-size").textContent = ""; $("latest-sub").textContent = ""; }
+  else if (!L.ok) { $("latest-title").textContent = t("latest_none"); $("latest-size").textContent = ""; $("latest-sub").textContent = t("latest_retry"); }
+  else { $("latest-title").textContent = t("latest_is", L.version); $("latest-size").textContent = Math.round(L.size / 1e6) + " MB"; $("latest-sub").textContent = t("latest_sub", L.published, Math.round(L.size / 1e6)); }
+  $("file-name").textContent = S.file ? S.file.name : t("file_none");
+}
+const imageChoice = () => document.querySelector("input[name=img]:checked").value;
+const imageReady = () => imageChoice() == "file" ? !!S.file : !!(S.latest && S.latest.ok);
+const versionName = () => imageChoice() == "file" ? (S.file ? S.file.name.replace(/^mts-pi-|\.img(\.xz)?$/g, "") : "") : (S.latest && S.latest.ok ? S.latest.version : "");
+
+function paintCards() {
+  const ok = S.cards.filter(c => !c.refused), no = S.cards.filter(c => c.refused && !/disk image/.test(c.refused));
+  const still = S.card && ok.find(c => c.id == S.card.id && c.token == S.card.token);
+  if (S.card && !still) { S.card = null; $("agree").checked = false; S.lost = true; }      // taken out, or another one put in
+  else if (still) S.card = still;
+  if (!S.card && ok.length == 1 && S.step == "card" && S.mode == "steps") S.card = ok[0];     // only while the list is on the screen
+  const box = $("cards"); box.textContent = "";
+  if (!ok.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = t("card_empty"); box.append(e); }
+  if (S.lost && S.step == "card") { const e = document.createElement("p"); e.className = "erase"; e.style.margin = "0 0 4px"; e.textContent = t("card_lost"); box.prepend(e); }
+  for (const c of ok) {
+    const l = document.createElement("label"); l.className = "opt";
+    const r = Object.assign(document.createElement("input"), { type: "radio", name: "card", checked: !!S.card && S.card.device == c.device });
+    r.onchange = () => { S.card = c; S.lost = false; $("agree").checked = false; paint(); };
+    const b = document.createElement("b"); b.textContent = t("card_title", c.gb);
+    const z = document.createElement("span"); z.className = "size"; z.textContent = c.gb + " GB";
+    const s = document.createElement("span"); s.className = "sub"; s.textContent = t("card_reader", c.name) + " " + (c.volumes.length ? t("card_holds", c.volumes.join(", ")) : t("card_blank")) + " ";
+    const w = document.createElement("span"); w.className = "erase"; w.textContent = t("card_erased"); s.append(w);
+    l.append(r, b, z, s); box.append(l);
+  }
+  $("others").hidden = !no.length; $("others-sum").textContent = t("others", no.length);
+  $("others-list").textContent = ""; no.forEach(c => { const li = document.createElement("li"); li.textContent = `${c.name}, ${c.gb >= 1000 ? (c.gb / 1000).toFixed(1) + " TB" : c.gb + " GB"}: ${said(c.refused, true)}`; $("others-list").append(li); });
+}
+
+function values() {
+  const v = {}; document.querySelectorAll("[data-key]").forEach(e => { if (e.value.trim()) v[e.dataset.key] = e.value.trim(); });
+  v.SIRI = $("f-siri").checked ? "on" : "off";
+  if ($("f-logs").checked) v.LOGS = "card";
+  return v;
+}
+function settingsLine() {
+  const v = values(), out = [];
+  if (v.WIFI_COUNTRY) out.push(v.WIFI_COUNTRY.toUpperCase());
+  out.push(t(v.SIRI == "on" ? "siri_is_on" : "siri_is_off"));
+  if (v.CARPLAY_NAME || S.icon) out.push((t("f_icon") + (v.CARPLAY_NAME ? " " + v.CARPLAY_NAME : "")));
+  if (v.WIFI_NAME) out.push("Wi-Fi " + v.WIFI_NAME);
+  if (v.LOGS) out.push(t("f_logs"));
+  if (v.SSH_KEY) out.push("SSH");
+  return out.join(", ");
+}
+function paintRail() {
+  const at = STEPS.indexOf(S.step), busy = S.mode != "steps";
+  document.querySelectorAll("#ops li").forEach((li, i) => { li.className = busy ? (S.mode == "done" || i < 3 ? "done" : "now") : i < at ? "done" : i == at ? "now" : ""; li.querySelector("button").disabled = busy || i >= at; });
+  $("s-image").textContent = at > 0 || busy ? "MTS Pi " + versionName() : "";
+  $("s-card").textContent = (at > 1 || busy) && S.card ? t("card_title", S.card.gb) : "";
+  $("s-settings").textContent = at > 2 || busy ? settingsLine() : "";
+  const v = values();
+  $("l-version").textContent = versionName() ? versionName() : "MTS Pi";
+  $("l-size").textContent = S.card && (at > 0 || busy) ? S.card.gb + " GB" : "";
+  $("l-a").textContent = at > 1 || busy ? [v.WIFI_COUNTRY ? v.WIFI_COUNTRY.toUpperCase() : "", v.SIRI == "on" ? "Siri" : ""].filter(Boolean).join("  ") : "";
+  $("l-b").textContent = at > 1 || busy ? (v.CARPLAY_NAME || "") : "";
+  $("l-icon").setAttribute("href", (at > 1 || busy) && S.icon ? S.icon : "");
+}
+function paintSummary() {
+  $("sum-image").textContent = imageChoice() == "file" ? t("sum_file", S.file ? S.file.name : "") : t("sum_latest", versionName());
+  $("sum-card").textContent = S.card ? `${t("card_title", S.card.gb)} (${S.card.name}). ` + (S.card.volumes.length ? t("card_holds", S.card.volumes.join(", ")) : t("card_blank")) : "";
+  $("sum-settings").textContent = settingsLine() || t("sum_none");
+  $("agree-text").textContent = S.card ? t("agree", S.card.name, S.card.gb) : "";
+  $("sum-ask").textContent = S.platform == "darwin" ? t("ask_mac") : S.platform == "win32" ? t("ask_win") : "";
+}
+function paintFoot() {
+  const back = $("back"), next = $("next"), note = $("note"); note.textContent = "";
+  if (S.mode == "run") { back.hidden = true; next.hidden = true; return; }
+  next.hidden = false; back.hidden = false;
+  if (S.mode == "done") { back.textContent = t("again"); next.textContent = t("quit"); next.disabled = false; return; }
+  if (S.mode == "error") { back.hidden = !S.canFinish; back.textContent = t("retry"); next.textContent = t(S.canFinish ? "finish" : "retry"); next.disabled = false; return; }
+  back.textContent = t("back"); back.hidden = S.step == "image";
+  next.textContent = S.step == "write" ? t("write") : t("cont");
+  const ok = { image: imageReady(), card: !!S.card, settings: true, write: $("agree").checked }[S.step];
+  next.disabled = !ok;
+  if (!ok) note.textContent = { image: S.latest ? t("need_image") : "", card: "", write: t("need_agree") }[S.step] || "";
+}
+
+const STAGES = ["download", "check", "write", "verify", "settings"];
+function paintRun(j) {
+  const stages = imageChoice() == "file" ? STAGES.slice(2) : STAGES, at = stages.indexOf(j.stage), ul = $("stages"); ul.textContent = "";
+  stages.forEach((s, i) => {
+    const li = document.createElement("li"), pct = i == at && j.total ? Math.min(100, 100 * j.done / j.total) : 0;
+    li.className = i < at ? "done" : i == at ? "now" : "";
+    const name = document.createElement("span"); name.textContent = t("st_" + s);
+    const p = document.createElement("span"); p.className = "pct"; p.textContent = i == at ? Math.floor(pct) + " %" : "";
+    li.append(name, p);
+    if (i == at) { const m = document.createElement("div"); m.className = "meter"; const b = document.createElement("i"); b.style.width = pct + "%"; m.append(b); li.append(m); }
+    ul.append(li);
+  });
+  const share = { download: [0, 0], check: [0, 0], write: [0, .6], verify: [.6, .38], settings: [.98, .02] }[j.stage] || [0, 0];
+  fill(share[0] + share[1] * (j.total ? j.done / j.total : 0));
+}
+function fill(f) { const h = 176 * Math.max(0, Math.min(1, f)); $("fill").setAttribute("y", 176 - h); $("fill").setAttribute("height", h); }
+function paintErrors() { document.querySelectorAll("[data-err]").forEach(e => e.textContent = said((S.errors || {})[e.dataset.err] || "")); }
+function paintDone() { const r = S.job.result || {}; $("done-text").textContent = t(r.ejected ? "done_ejected" : r.eject_failed ? "done_stuck" : "done_mounted", "MTS Pi " + (r.version || versionName()), ((r.bytes || 0) / 1e9).toFixed(1)); }
+
+async function poll() {
+  let j; try { j = await api().progress(); } catch (e) { j = { state: "error", message: String(e) }; }
+  S.job = j;
+  if (j.state == "running") { paintRun(j); setTimeout(poll, 400); return; }
+  if (j.state == "done") { S.mode = "done"; fill(1); $("cardfig").classList.add("ready"); show("done"); paint(); return; }
+  S.mode = "error"; S.canFinish = !!j.can_finish; fill(j.can_finish ? .98 : 0); S.said = j.message || "?"; $("error-text").textContent = j.can_finish ? t("almost_msg") : said(S.said);
+  document.querySelector("#p-error h2").textContent = t(j.can_finish ? "h_almost" : "h_error");
+  document.querySelector("#p-error p.lead").textContent = t(j.can_finish ? "almost_after" : "error_after"); show("error"); paintFoot(); paintRail();
+}
+async function finish() {
+  S.mode = "run"; S.job = { state: "running", stage: "settings", done: 0, total: 1 }; show("run"); paint();
+  const r = await api().finish($("f-eject").checked);
+  if (r && r.ok === false) { S.mode = "error"; S.said = r.error; $("error-text").textContent = said(r.error); show("error"); paintFoot(); return; }
+  poll();
+}
+async function start() {
+  S.mode = "run"; S.job = { state: "running", stage: imageChoice() == "file" ? "write" : "download", done: 0, total: 1 }; show("run"); paint();
+  const r = await api().start({ card: S.card.device, token: S.card.token, image: imageChoice() == "file" ? S.file.path : null, values: values(), icon: S.icon ? S.icon.split(",")[1] : null, eject: $("f-eject").checked });
+  if (r && r.ok === false) { S.mode = "error"; S.canFinish = false; S.said = r.error; $("error-text").textContent = said(r.error); show("error"); paint(); return; }
+  poll();
+}
+async function next() {
+  if (S.mode == "done") return api().quit();
+  if (S.mode == "error") return S.canFinish ? finish() : go("write");
+  if (S.step == "settings") {
+    const r = await api().check(values()); S.errors = r.errors; paintErrors();
+    document.querySelectorAll("[data-key]").forEach(e => e.classList.toggle("bad", !!r.errors[e.dataset.key]));
+    if (Object.keys(r.errors).length) { $("note").textContent = t("check_fields"); return; }
+  }
+  if (S.step == "write") return start();
+  go(STEPS[STEPS.indexOf(S.step) + 1]);
+}
+function back() {
+  if (S.mode == "error") { S.canFinish = false; return go("write"); }
+  if (S.mode == "done") { $("cardfig").classList.remove("ready"); fill(0); $("agree").checked = false; S.card = null; return go("card"); }
+  go(STEPS[Math.max(0, STEPS.indexOf(S.step) - 1)]);
+}
+async function watchCards() {
+  if (S.mode == "steps") {
+    const had = S.card; let got = null; try { got = await api().cards(); } catch (e) {}
+    if (S.mode != "steps" || !got) { setTimeout(watchCards, 2000); return; }      // a write began meanwhile, or no answer this time
+    S.cards = got; paintCards();
+    if (had && !S.card && S.step != "image" && S.step != "card") go("card");     // the chosen card is gone: back to choosing
+    else { paintRail(); paintSummary(); paintFoot(); }
+  }
+  setTimeout(watchCards, 2000);
+}
+
+/* The icon is a square. The picture always covers it; the person moves it (drag, or the arrow keys) and enlarges it
+   (the slider), and what the square shows is what goes on the card. */
+const CROP = { img: null, x: 0, y: 0, zoom: 1 };
+function cropDraw(done) {
+  const c = $("crop-view"), g = c.getContext("2d"), img = CROP.img; if (!img) return;
+  const k = Math.max(256 / img.width, 256 / img.height) * CROP.zoom, w = img.width * k, h = img.height * k;
+  CROP.x = Math.max(-(w - 256) / 2, Math.min((w - 256) / 2, CROP.x)); CROP.y = Math.max(-(h - 256) / 2, Math.min((h - 256) / 2, CROP.y));
+  g.clearRect(0, 0, 256, 256); g.drawImage(img, 128 - w / 2 + CROP.x, 128 - h / 2 + CROP.y, w, h);
+  if (done) { S.icon = c.toDataURL("image/png"); $("icon-thumb").src = S.icon; paint(); }
+}
+function pickIcon(file) {
+  const img = new Image(); img.onload = () => {
+    Object.assign(CROP, { img, x: 0, y: 0, zoom: 1 }); $("crop-zoom").value = 100; $("crop").hidden = false; cropDraw(true); };
+  img.src = URL.createObjectURL(file);
+}
+(() => {
+  const c = $("crop-view"); let from = null;
+  c.addEventListener("pointerdown", e => { from = { x: e.clientX, y: e.clientY, cx: CROP.x, cy: CROP.y }; c.setPointerCapture(e.pointerId); c.classList.add("moving"); });
+  c.addEventListener("pointermove", e => { if (!from) return; const k = 256 / c.clientWidth;
+    CROP.x = from.cx + (e.clientX - from.x) * k; CROP.y = from.cy + (e.clientY - from.y) * k; cropDraw(false); });
+  const end = () => { if (from) { from = null; c.classList.remove("moving"); cropDraw(true); } };
+  c.addEventListener("pointerup", end); c.addEventListener("pointercancel", end);
+  c.addEventListener("keydown", e => { const d = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key]; if (!d) return;
+    e.preventDefault(); CROP.x += d[0]; CROP.y += d[1]; cropDraw(true); });
+  $("crop-zoom").addEventListener("input", e => { CROP.zoom = e.target.value / 100; cropDraw(false); });
+  $("crop-zoom").addEventListener("change", () => cropDraw(true));
+})();
+
+document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => { S.lang = b.dataset.lang; paint(); });
+document.querySelectorAll("#ops li").forEach(li => li.querySelector("button").onclick = () => go(li.dataset.step));
+document.querySelectorAll("input[name=img]").forEach(r => r.onchange = paint);
+$("pick-file").onclick = async () => { const f = await api().pick_image(); if (f && f.path) { S.file = f; document.querySelector("input[name=img][value=file]").checked = true; } paint(); };
+$("pick-icon").onclick = () => $("icon-file").click();
+$("icon-file").onchange = e => e.target.files[0] && pickIcon(e.target.files[0]);
+$("agree").onchange = paintFoot; $("next").onclick = next; $("back").onclick = back;
+$("readme").onclick = e => { e.preventDefault(); api().open("https://github.com/nostoi-labs/mts-pi#pairing"); };
+document.addEventListener("input", e => { if (e.target.matches("[data-key]")) { e.target.classList.remove("bad"); } });
+
+async function boot() {
+  const region = (navigator.language || "").split("-")[1]; if (region && /^[A-Za-z]{2}$/.test(region)) $("f-country").value = region.toUpperCase();
+  paint(); watchCards();
+  api().info().then(i => { S.platform = i && i.platform; paint(); }, () => {});
+  S.latest = await api().latest().catch(e => ({ ok: false, error: String(e) })); paint();
+  const q = new URLSearchParams(location.search);             // design review in a browser: ?step=card, ?step=run&at=9 ...
+  if (q.get("lang")) { S.lang = q.get("lang"); paint(); }
+  if (q.get("theme")) document.documentElement.dataset.theme = q.get("theme");
+  if (q.get("step")) { S.cards = await api().cards(); S.card = S.cards[0];
+    if (q.get("icon")) { const c = document.createElement("canvas"); c.width = 640; c.height = 400; const g = c.getContext("2d");   // a picture to try the square on
+      g.fillStyle = "#c8102e"; g.fillRect(0, 0, 640, 400); g.fillStyle = "#fff"; g.beginPath(); g.arc(430, 180, 120, 0, 7); g.fill(); g.fillStyle = "#17201E"; g.fillRect(60, 300, 520, 40);
+      await new Promise(done => c.toBlob(b => { pickIcon(b); setTimeout(done, 300); })); if (q.get("icon") != "1") { CROP.zoom = 1.6; CROP.x = -120; $("crop-zoom").value = 160; cropDraw(true); } }
+    if (q.get("fill")) { $("f-name").value = "MTS"; $("f-ssid").value = "Casa"; }
+    const s = q.get("step"); if (STEPS.includes(s)) go(s); else if (s == "run") start(); else if (s == "almost") { S.job = { state: "error", can_finish: true, message: "the card is written and was read back without one difference, but the computer does not show its settings partition (it does not while its screen is locked, for instance). Take the card out and put it back: the settings are then filled in without writing it again." }; MOCK.progress = async () => S.job; S.mode = "run"; await poll(); }
+    else if (s == "error") { S.mode = "error"; S.said = q.get("msg") || "what is on the card is not what was written: the card (or the reader) is faulty. Try another card."; show("error"); paint(); }
+    else if (s == "refused") { S.cards = await api().cards(); go("card"); $("others").open = true; }
+    else if (s == "badfields") { go("settings"); S.errors = { WIFI_COUNTRY: "two letters, like IT or DE", WIFI_PASSWORD: "the home Wi-Fi needs both its name and its password", CARPLAY_NAME: "1 to 12 letters, digits or spaces" }; paintErrors(); } }
+}
+/* the whole flow driven from outside, on a card the tests provide: the same calls the buttons make */
+window.selftestWrite = async job => {
+  S.cards = await api().cards(); S.card = S.cards.find(c => c.device == job.card); if (!S.card) return JSON.stringify({ error: "card not listed" });
+  S.file = { path: job.image, name: job.image.split(/[\\/]/).pop() }; document.querySelector("input[name=img][value=file]").checked = true;
+  $("f-country").value = job.country || ""; $("f-name").value = job.name || ""; $("f-eject").checked = !!job.eject; $("agree").checked = true;
+  go("write"); const summary = $("sum-card").textContent + " | " + $("sum-settings").textContent; await next();
+  const seen = new Set(); for (let i = 0; i < 600 && S.mode == "run"; i++) { if (S.job && S.job.stage) seen.add(S.job.stage); await new Promise(r => setTimeout(r, 200)); }
+  return JSON.stringify({ mode: S.mode, stages: [...seen], summary, done: $("done-text").textContent, error: $("error-text").textContent, result: S.job && S.job.result });
+};
+window.selftest = async () => JSON.stringify({ info: await api().info(), cards: (await api().cards()).length, latest: await api().latest(), check: await api().check({ WIFI_COUNTRY: "Italy" }) });
+if (window.pywebview) boot(); else { window.addEventListener("pywebviewready", boot); setTimeout(() => { if (!window.pywebview && !boot.done) boot(); }, 400); }
+</script>
+</body>
+</html>
